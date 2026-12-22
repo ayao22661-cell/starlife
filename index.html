@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10242B">
+<title>Starlife, la vie d'artiste</title>
+<link rel="icon" href="assets/icons/micro.png">
+<link rel="stylesheet" href="assets/polices/polices.css">
+<link rel="stylesheet" href="style.css">
+<!-- three.js (licence MIT, assets/moteur) lit les modèles 3D : rien ne vient d'internet -->
+</head>
+<body>
+<div class="app-container">
+
+    <!-- La scène 3D occupe tout l'écran, l'interface est posée dessus -->
+    <main id="main-dashboard"><canvas id="home-scene-canvas"></canvas><p id="scene-secours" class="hidden">3D</p>
+        <div id="reperes"></div><div id="roue"></div><div id="nuit"></div><div id="horloge"><div><span id="h-astre">🌙</span></div><b id="h-heure">22:00</b><em id="h-energie"></em><button id="h-vite" aria-label="Plus vite">⏩ ×2</button></div><div id="eclair"></div></main>
+
+    <header class="hud">
+        <button class="identite" onclick="Monde.carriere()">
+            <img id="player-avatar-img" class="hidden" alt="">
+            <span><b id="player-title"></b><small id="player-stage"></small></span>
+        </button>
+        <div class="bourse"><b id="stat-cash" role="button" onclick="Guide.comment('argent')">0</b><b class="energie"><span id="stat-energy">100</span> ⚡</b></div>
+        <button class="rond" onclick="Monde.reglages()" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16v2.4H4zm0 4.8h16v2.4H4zm0 4.8h16V18H4z"/></svg></button>
+    </header>
+
+    <div class="etat">
+        <button class="jauge" onclick="Monde.talents()"><span>📈</span> <b id="stat-level">1</b><i><u id="bar-xp"></u></i></button>
+        <button class="jauge" onclick="Guide.comment('buzz')"><span>🔥</span> <b id="stat-buzz-text">0 %</b><i><u id="bar-buzz"></u></i></button>
+        <div id="besoins"></div><button id="pieces" onclick="Boutique.ouvrir()" aria-label="Boutique">🪙 <span id="stat-pieces">0</span><i>+</i></button>
+        <div id="objectif"><button id="obj-go" onclick="Guide.suivre()"></button><button id="obj-aide" onclick="Guide.comment('chemin')" aria-label="Comment jouer">?</button></div>
+    </div>
+    <div id="news-container" hidden></div>
+
+    <nav id="lieux"></nav>
+
+    <footer class="pied">
+        <div class="stats" role="button" onclick="Guide.comment('fans')"><span>⭐ <b id="stat-fans">0</b></span><span>▶ <b id="stat-streams">0</b></span><span>🎵 <b id="stat-beats">0</b></span></div>
+        <button id="btn-jour" onclick="Temps.toucher()" aria-label="Calendrier"><small id="game-date"></small><b id="h-jour"></b></button>
+    </footer>
+
+    <nav class="nav">
+        <button id="nav-home" class="is-on" onclick="aller('rue')"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.800 7-13a7 7 0 0 0-7-7zm0 9.500A2.500 2.500 0 1 1 12 6.500a2.500 2.500 0 0 1 0 5z"/></svg><span data-l='["Dehors","Outside","Fora","Draußen"]'></span></button>
+        <button id="nav-vie" onclick="aller('maison')"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span data-l='["Maison","Home","Casa","Zuhause"]'></span></button>
+        <button id="nav-studio" onclick="aller('studio')"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3c0 3-2.54 5.100-5.300 5.100S6.700 15 6.700 12H5c0 3.420 2.720 6.230 6 6.720V22h2v-3.280c3.280-.48 6-3.300 6-6.720z"/></svg><span data-u="navStudio"></span></button>
+        <button id="nav-biz" onclick="aller('salle')"><svg viewBox="0 0 24 24"><path d="M12 3v10.550A4 4 0 1 0 14 17V7h4V3z"/></svg><span data-l='["Scène","Stage","Palco","Bühne"]'></span></button>
+        <button id="nav-amis" onclick="Telephone.ouvert() ? Telephone.fermer() : Telephone.ouvrir()"><svg viewBox="0 0 24 24"><path d="M16 1H8a3 3 0 0 0-3 3v16a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V4a3 3 0 0 0-3-3zm-4 20.500a1.200 1.200 0 1 1 0-2.400 1.200 1.200 0 0 1 0 2.400zM17 17H7V4.500h10z"/></svg><span data-l='["Téléphone","Phone","Celular","Handy"]'></span><u id="tel-badge" hidden></u></button>
+    </nav>
+
+    <!-- Feuille d'images : boutique, instrus, salles, amis… remplie par monde.js -->
+    <section id="feuille"><header><h2 id="feuille-titre"></h2><button class="rond" onclick="Monde.fermer()" aria-label="Fermer">×</button></header><div id="feuille-corps"></div></section>
+
+    <!-- Le téléphone : écrans dans telephone.js, mini-jeux dans jeux.js -->
+    <section id="tel" aria-label="Téléphone"><div class="t-statut"><b id="tel-heure"></b><i></i><span>📶 🔋</span></div><h2 id="tel-titre"></h2><div id="tel-corps"></div><div class="t-bas"><button onclick="Telephone.retour()" aria-label="Retour">‹</button><button onclick="Telephone.va('accueil')" aria-label="Accueil">○</button><button onclick="Telephone.fermer()" aria-label="Fermer">×</button></div></section>
+
+    <section id="menu-credits" class="menu">
+        <header><h2 data-l='["Crédits","Credits","Créditos","Credits"]'></h2><button class="rond" onclick="accueil()" aria-label="Fermer">×</button></header>
+        <div class="defile" id="credits-list"></div>
+    </section>
+
+    <!-- Premiers pas : un doigt montre où toucher -->
+    <div id="tuto"><div class="t-carte"><span id="tuto-ic"></span><div><b id="tuto-txt"></b><div id="tuto-no"></div></div><button class="rond" onclick="Monde.passerTuto()" aria-label="Passer">×</button></div><i id="doigt">👆</i></div>
+
+    <div id="pub"><i id="pub-ic"></i><b id="pub-txt"></b><button id="pub-fin" aria-label="Fermer"></button></div>
+
+    <!-- Rythme : enregistrement et concert -->
+    <div id="rythme"><div id="r-points"></div><div id="r-cible"><i id="r-anneau"></i><b id="r-note">👆</b></div></div>
+
+    <!-- Battle : le public montre ce qu'il veut, à toi de t'en souvenir -->
+    <div id="battle"><div class="b-haut"><b id="b-moi"></b><div><i id="b-jauge"></i></div><b id="b-lui"></b></div><div id="b-manche"></div><div id="b-choix"></div></div>
+
+    <!-- ═══ FENÊTRES ═══ -->
+    <div id="lyrics-overlay" class="voile hidden"><div class="fenetre"><div class="titre-son"><span>💿</span><input id="titre-son" type="text" maxlength="40" autocomplete="off" aria-label="Titre"><button class="rond" onclick="document.getElementById('titre-son').value=Monde.titreAuto()" aria-label="Autre titre">🎲</button></div><div id="lyrics-choices"></div></div></div>
+
+    <div id="contract-overlay" class="voile hidden"></div>
+
+    <div id="event-overlay" class="voile" style="display:none"><div id="event-modal" class="event-modal hidden" role="dialog">
+        <div id="event-icon" class="event-icon"></div><h2 id="event-title"></h2><p id="event-desc"></p><div id="event-effects"></div>
+        <button class="btn" onclick="closeEventModal()" data-u="btnUnderstood"></button>
+    </div></div>
+
+    <div id="share-card-overlay" class="voile" style="display:none"><div class="fenetre">
+        <canvas id="share-canvas" width="1080" height="1350"></canvas>
+        <button class="btn" onclick="telechargerCarte()" data-l='["Télécharger","Download","Baixar","Herunterladen"]'></button>
+        <button class="btn second" onclick="closeShareCard()" data-l='["Fermer","Close","Fechar","Schließen"]'></button>
+    </div></div>
+
+    <div id="reset-overlay" class="voile hidden"><div class="fenetre">
+        <h2 data-l='["Tout recommencer ?","Start over?","Recomeçar?","Neu anfangen?"]'></h2>
+        <button class="btn danger" onclick="confirmReset()" data-l='["Effacer ma partie","Erase my game","Apagar meu jogo","Spiel löschen"]'></button>
+        <button class="btn second" onclick="document.getElementById('reset-overlay').classList.add('hidden')" data-l='["Garder ma partie","Keep my game","Manter meu jogo","Spiel behalten"]'></button>
+    </div></div>
+
+    <div id="week-cinematic" class="cinema">
+        <div class="cinema-texte"><small id="wc-week"></small><h2 id="wc-title"></h2><p><span><i id="wc-ic"></i> <b id="wc-fans"></b></span><span>💰 <b id="wc-cash"></b></span></p></div></div>
+
+    <!-- ═══ DÉBUT DE PARTIE ═══ -->
+    <div id="onboarding-overlay" class="plein">
+        <div id="step-pseudo"><h2 data-u="onboardingHeadline"></h2>
+            <input id="player-pseudo-input" type="text" maxlength="18" autocomplete="off" onkeydown="if(event.key==='Enter')submitPseudo()">
+            <button class="btn large" onclick="submitPseudo()" data-u="onboardingValidateBtn"></button></div>
+        <div id="step-tutorial" class="hidden"><h2 id="welcome-pseudo-text"></h2>
+            <div class="tuto"><span>👆</span><b data-l='["Touche les gens et les objets","Tap people and things","Toque nas pessoas e coisas","Tippe Leute und Dinge an"]'></b><span>🎙️</span><b data-l='["Enregistre, publie, joue sur scène","Record, release, perform","Grave, lance, suba ao palco","Aufnehmen, veröffentlichen, auftreten"]'></b><span>🌙</span><b data-l='["Vis ta journée, puis va dormir","Live your day, then go to sleep","Viva o dia e vá dormir","Leb deinen Tag und geh schlafen"]'></b></div>
+            <button class="btn large" onclick="startGameOnboarding()" data-u="tutorialBtn"></button></div>
+    </div>
+
+    <!-- Constructeur de visage -->
+    <div id="createur" class="plein hidden">
+        <canvas id="c-miroir"></canvas>
+        <div class="c-outils"><button class="rond" onclick="Visage.hasard()" aria-label="Au hasard">🎲</button>
+            <label class="rond" aria-label="Photo">📷<input id="c-fichier" type="file" accept="image/*"></label></div>
+        <div id="c-onglets"></div><div id="c-choix"></div>
+        <button class="btn large" onclick="Visage.valider()" data-l='["C’est moi","That’s me","Sou eu","Das bin ich"]'></button>
+        <div id="c-photo" class="hidden"><div class="c-cadre"><canvas id="c-cadre" width="600" height="600"></canvas><i></i></div>
+            <label class="c-zoom">➖<input id="c-zoom" type="range" min="100" max="400" value="100" aria-label="Zoom">➕</label>
+            <p data-l='["Place ton visage dans l’ovale. La photo reste sur ton appareil.","Fit your face in the oval. The photo stays on your device.","Encaixe o rosto no oval. A foto fica no seu aparelho.","Gesicht ins Oval setzen. Das Foto bleibt auf deinem Gerät."]'></p>
+            <button class="btn large" onclick="Visage.utiliserPhoto()">✓</button><button class="btn second large" onclick="Visage.annulerPhoto()">✕</button></div>
+    </div>
+
+    <div id="genre-screen" class="plein hidden"></div>
+
+    <div id="character-selection-screen" class="plein" style="display:none"><div>
+        <h2 data-u="charSelectHeadline"></h2><div id="avatar-grid"></div>
+        <button class="btn large" id="btn-confirm-avatar" onclick="confirmCharacterSelection()" disabled data-u="charSelectBtn"></button></div></div>
+
+    <div id="pays-ecran" class="plein hidden"><div><h1>STARLIFE</h1><p>🌍</p><div id="pays-liste"></div></div></div>
+
+    <div id="loading-screen" class="plein"><h1>STARLIFE</h1><div class="barre"><i></i></div></div>
+
+    <div id="global-notif" role="status"></div>
+</div>
+
+<script src="donnees.js"></script>
+<script src="sim.js"></script>
+<script src="ecrans.js"></script>
+<script src="moteur.js"></script>
+<script src="visage.js"></script>
+<script src="personnages.js"></script>
+<script src="assets/3d/credits.js"></script>
+<script src="monde.js"></script>
+<script src="temps.js"></script>
+<script src="clash.js"></script>
+<script src="sponsors.js"></script>
+<script src="distributeurs.js"></script>
+<script src="photos.js"></script>
+<script src="telephone.js"></script>
+<script src="reseau.js"></script>
+<script src="social.js"></script>
+<script src="artistes.js"></script>
+<script src="jeux.js"></script>
+<script src="salle.js"></script>
+<script src="football.js"></script>
+<script src="films.js"></script>
+<script src="guide.js"></script>
+<script src="boutique.js"></script>
+<script src="stage3d.js"></script>
+<script type="module">
+import * as THREE from './assets/moteur/three.module.min.js';
+import { GLTFLoader } from './assets/moteur/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from './assets/moteur/addons/environments/RoomEnvironment.js';
+import { clone as cloner } from './assets/moteur/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from './assets/moteur/addons/utils/BufferGeometryUtils.js';
+window.LECTEUR_3D = { THREE, GLTFLoader, RoomEnvironment, mergeGeometries, cloner };
+window.dispatchEvent(new Event('lecteur-3d'));
+</script>
+<script>demarrer();</script>
+</body>
+</html>
