@@ -96,7 +96,6 @@ function submitPseudo() {
 
 function startGameOnboarding() {
     const o = document.getElementById('onboarding-overlay');
-    if (!isMusicPlaying) toggleMusic();
     o.classList.add('opacity-0');
     setTimeout(() => {
         o.classList.add('hidden');
