@@ -2,7 +2,7 @@
 
 Un jeu de vie d'artiste en 3D, pour toute la famille. Chante, danse, joue au foot, fais-toi des amis et deviens une star, dans 13 pays et 4 langues.
 
-**Jouer : https://ayao22661-cell.github.io/starlife/**
+**Jouer : https://starlife-seven.vercel.app/**
 
 Le jeu marche dans un navigateur récent, sur téléphone, tablette et ordinateur.
 
