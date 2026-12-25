@@ -19,7 +19,13 @@
         ['Tu danses comme une chaise pliante !', 'You dance like a folding chair!', 'Você dança como cadeira dobrável!', 'Du tanzt wie ein Klappstuhl!'],
         ['Ma grand-mère a plus de flow !', 'My grandma has more flow!', 'Minha avó tem mais flow!', 'Meine Oma hat mehr Flow!'],
         ['J’ai apporté des bouchons d’oreilles !', 'I brought earplugs!', 'Trouxe protetor de ouvido!', 'Ich hab Ohrstöpsel dabei!'],
-        ['Ce soir, le public rentre avec moi !', 'Tonight the crowd is mine!', 'Hoje o público é meu!', 'Heute gehört das Publikum mir!']
+        ['Ce soir, le public rentre avec moi !', 'Tonight the crowd is mine!', 'Hoje o público é meu!', 'Heute gehört das Publikum mir!'],
+        ['Ton refrain a demandé l’asile chez moi !', 'Your chorus moved in with me!', 'Seu refrão se mudou lá pra casa!', 'Dein Refrain ist zu mir gezogen!'],
+        ['Tu rappes en pantoufles, ça s’entend !', 'You rap in slippers, I can tell!', 'Você canta de pantufa, dá pra ouvir!', 'Du rappst in Hausschuhen, das hört man!'],
+        ['Même le vestiaire a préféré partir !', 'Even the cloakroom left early!', 'Até a chapelaria foi embora!', 'Sogar die Garderobe ist gegangen!'],
+        ['J’ai vu des escargots avec plus de rythme !', 'I have seen snails with more rhythm!', 'Já vi caracol com mais ritmo!', 'Ich kenne Schnecken mit mehr Rhythmus!'],
+        ['Mon thé refroidit moins vite que tes fans !', 'My tea cools slower than your fans!', 'Meu chá esfria mais devagar que seus fãs!', 'Mein Tee wird langsamer kalt als deine Fans!'],
+        ['Tu cherches la note ? Elle est partie par là !', 'Looking for the note? It went that way!', 'Procurando a nota? Ela foi por ali!', 'Suchst du den Ton? Der ist da lang!']
     ];
     const JALOUX = [
         ['Depuis que tu es célèbre, tu m’oublies…', 'Since you got famous, you forget me…', 'Desde que ficou famoso, me esquece…', 'Seit du berühmt bist, vergisst du mich…'],
@@ -31,14 +37,15 @@
     // ───────── LES ADVERSAIRES ─────────
     const SEUILS = [1, 1, 2, 3, 5, 7], BASE = [1, 2, 3, 4, 5, 6];
     let monde = null;
+    const ordre = s => { let n = 7; for (const c of s) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0; return n; }; // les 212 pays, mélangés toujours pareil
     function adversaires() {
         const n = p().level, ici = window.PAYS_ACTIF;
         // Les autres pays arrivent un par un dès le niveau 8
-        monde = monde || [0, 1, 2, 3, 4, 5].flatMap(k => window.PAYS.filter(x => x.id !== ici.id).map(x => ({ name: x.rivaux[k], pays: x.id, base: 4 + k })));
+        monde = monde || [0, 1, 2, 3, 4, 5].flatMap(k => window.Regions.PAYS.filter(x => x.id !== ici.id).sort((a, b) => ordre(a.id + k) - ordre(b.id + k)).map(x => ({ name: Artistes.de(x.id)[k].n, pays: x.id, base: 4 + k })));
         const l = ici.rivaux.map((name, i) => ({ name, base: BASE[i], req: SEUILS[i] })).concat(monde.map((r, i) => Object.assign({ req: 8 + i }, r)));
         const duels = S().duels || {};
-        return l.filter(r => r.req <= n).map(r => { const d = duels[r.name] || { v: 0, d: 0 }; // battu, il revient plus fort
-            return Object.assign({}, r, { d, power: Math.min(R.forceMax, r.base + Math.floor(n / 4) + Math.min(3, d.v)) }); });
+        return [...(window.EnLigne ? EnLigne.adversaires() : []), ...l.filter(r => r.req <= n).map(r => { const d = duels[r.name] || { v: 0, d: 0 }; // battu, il revient plus fort
+            return Object.assign({}, r, { d, power: Math.min(R.forceMax, r.base + Math.floor(n / 4) + Math.min(3, d.v)) }); })];
     }
     const ami = i => { const c = Monde.contacts()[i]; return { name: c.n, ami: i, d: (S().duels || {})['ami:' + c.n] || { v: 0, d: 0 }, power: Math.min(R.forceMax, 3 + Math.floor(p().level / 3)) }; };
     const amisEnClash = () => Monde.contacts().map((c, i) => i).filter(i => Monde.contacts()[i].clash);
@@ -77,7 +84,7 @@
     // Après la battle : le score, la revanche, et les amis à consoler
     function fin(t, gagne) {
         const s = S(), cle = t.ami !== undefined ? 'ami:' + t.name : t.name, d = (s.duels = s.duels || {})[cle] = s.duels[cle] || { v: 0, d: 0 };
-        d[gagne ? 'v' : 'd']++;
+        d[gagne ? 'v' : 'd']++; if (window.EnLigne) EnLigne.clashFini(t, gagne); Buzz.presse(gagne ? 'victoire' : 'defaite', t.name);
         if (t.ami !== undefined) { const c = Monde.contacts()[t.ami]; c.clash = 0; c.paix = 1; }
         else if (t.name === s.defi) { s.defi = ''; if (gagne) { p().buzz += 6; s.pieces += 3; notify('🔥 +6 🪙 +3', 'success'); } }
     }

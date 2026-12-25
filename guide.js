@@ -16,6 +16,8 @@
         const J = p(), W = game.world, b = Sim.etat().besoins, sortis = J.inventory.released;
         const C = {
             manger: ['🍽️', L('Mange un plat', 'Eat something', 'Coma algo', 'Iss etwas'), 'maison', 'manger'],
+            laver: ['🚿', L('Prends une douche', 'Take a shower', 'Tome um banho', 'Geh duschen'), 'sdb', 'douche'],
+            soigner: ['🩹', L('Soigne-toi', 'Look after yourself', 'Cuide-se', 'Werd gesund'), () => Sante.ouvrir(), ''],
             dormir: ['😴', L('Repose-toi', 'Get some rest', 'Descanse', 'Ruh dich aus'), 'maison', 'dormir'],
             publier: ['💿', L('Publie ton son', 'Release your song', 'Lance sua música', 'Veröffentliche deinen Song'), 'studio', 'publier'],
             enregistrer: ['🎙️', L('Enregistre un son', 'Record a song', 'Grave uma música', 'Nimm einen Song auf'), 'studio', 'enregistrer'],
@@ -27,14 +29,22 @@
             jaloux: ['😒', L('Un ami est jaloux', 'A friend is jealous', 'Um amigo está com ciúmes', 'Jemand ist neidisch'), 'maison', 'amis'],
             signer: ['✍️', L('Signe ton sponsor', 'Sign your sponsor', 'Assine o patrocínio', 'Unterschreib beim Sponsor'), () => Sponsors.fiche(), ''],
             marque: ['👀', L('Convaincs ton sponsor', 'Win over your sponsor', 'Convença o patrocinador', 'Überzeuge den Sponsor'), () => Sponsors.fiche(), ''],
+            etoiles: ['✨', L('Les Étoiles Starlife, c’est ce soir !', 'The Starlife Stars are tonight!', 'As Estrelas Starlife são hoje!', 'Heute sind die Starlife-Sterne!'), () => Telephone.ouvrir('carriere', 'prix'), ''],
+            tournee: ['🚐', L('Joue ta date de tournée', 'Play your tour date', 'Faça o show da turnê', 'Spiel deinen Tour-Termin'), () => Telephone.ouvrir('carriere', 'tournee'), ''],
+            disque: ['💽', L('Prépare ton disque', 'Prepare your record', 'Prepare seu disco', 'Bereite deine Platte vor'), () => Telephone.ouvrir('carriere', 'albums'), ''],
             nuit: ['🌙', L('Va te coucher', 'Go to bed', 'Vá dormir', 'Geh schlafen'), 'maison', 'dormir'],
             sortir: ['🎡', L('Profite de ta journée', 'Enjoy your day', 'Aproveite o dia', 'Genieß den Tag'), 'ville', 'plan'],
             tel: ['📱', L('Réponds sur ton téléphone', 'Check your phone', 'Veja seu celular', 'Schau auf dein Handy'), () => Telephone.ouvrir(), ''],
             amis: ['👋', L('Va voir du monde', 'Meet some people', 'Encontre pessoas', 'Triff Leute'), 'ville', 'gens']
         };
         if (b.faim < 25) return C.manger;
+        if (Sante.mal() && Object.keys(Sante.mal().soins).length < 1) return C.soigner;
+        if (b.propre < 25) return C.laver;
         if (Temps.nuit() && (J.energy < 45 || W.min > 840)) return C.nuit;
         if (b.forme < 20) return C.dormir;
+        const K = Carriere.etat();
+        if (K.soir && Sim.etat().tours % 49 === 0 && K.soir.i < 6) return C.etoiles;
+        if (K.tour && !Temps.dejaFait('tournee') && J.energy >= 45) return C.tournee;
         if (Clash.defie() && J.energy >= 30) return C.defi;
         if (Monde.contacts().some(c => c.jaloux || c.clash || c.paix)) return C.jaloux;
         if (Sponsors.convaincu()) return C.signer;
@@ -42,6 +52,7 @@
         const frais = sortis.some(s => (s.weeksOld || 0) < 1.4), libre = J.cash >= Math.min(...window.BEATS_POOL.map(prixInstru));
         if (!frais && J.inventory.songs.length < 3 && !Temps.voix() && J.energy >= 50 && libre) return C.enregistrer;
         if (Temps.concertPossible() && J.energy >= 80 && window.CONCERT_VENUES.some(v => !manques(v).some(Boolean) && J.cash >= coutSalle(v))) return C.concert;
+        if (K.proj ? !Temps.dejaFait('promoalbum') : !Carriere.blocage('album') || (!Carriere.blocage('ep') && J.level < 3)) return C.disque;
         if (J.energy < 25) return C.dormir;
         const encore = id => !Temps.dejaFait(id) && J.energy >= Monde.act(id).energy;
         if (J.cash < convertPrice(8000) && encore('gombo')) return C.boulot;
@@ -98,6 +109,7 @@
     const BESOINS = {
         forme: ['💪', L => L('Dors et fais du sport.', 'Sleep and exercise.', 'Durma e faça esporte.', 'Schlaf und treib Sport.')],
         faim: ['🍽️', L => L('Le ventre vide, l’énergie ne revient pas.', 'On an empty stomach, energy does not come back.', 'De barriga vazia, a energia não volta.', 'Mit leerem Magen kommt keine Energie zurück.')],
+        propre: ['🧼', L => L('Propre, on tombe moins malade.', 'Stay clean and you get ill less often.', 'Limpo, você adoece menos.', 'Wer sauber ist, wird seltener krank.')],
         moral: ['😊', L => L('Amuse-toi un peu, ça remonte vite.', 'Have some fun, it goes up fast.', 'Divirta-se, sobe rápido.', 'Hab etwas Spaß, das hilft schnell.')],
         social: ['👥', L => L('Vois tes amis : discute, blague, danse. Un ami oublié boude !', 'See your friends: chat, joke, dance. A forgotten friend sulks!', 'Veja os amigos: converse, brinque, dance. Amigo esquecido fica de mal!', 'Triff Freunde: reden, scherzen, tanzen. Wer vergessen wird, schmollt!')],
         inspi: ['💡', L => L('L’inspiration rend tes sons meilleurs. Balade-toi et joue de la musique.', 'Inspiration makes better songs. Take a walk and play music.', 'A inspiração melhora suas músicas. Passeie e toque.', 'Inspiration macht bessere Songs. Geh spazieren und spiel Musik.')]
@@ -109,6 +121,7 @@
         const l = {
             forme: () => [t('⚽', ['Football', 'Football', 'Futebol', 'Fußball'], 16, () => Telephone.ouvrir('football')), t('😴', ['Dormir', 'Sleep', 'Dormir', 'Schlafen'], '', 'maison', 'dormir'), t('🏀', ['Basket ou course', 'Hoops or run', 'Basquete ou corrida', 'Basketball oder Joggen'], '20…45', 'parc', 'sport'), t('🏋️', ['Salle de sport', 'Gym', 'Academia', 'Fitnessstudio'], '10…26', 'ville', 'sport'), t('🏊', ['Nager', 'Swim', 'Nadar', 'Schwimmen'], '25…30', 'plage', 'surf')],
             faim: () => [t('🍳', ['Manger à la maison', 'Eat at home', 'Comer em casa', 'Zu Hause essen'], '', 'maison', 'manger'), t('🌭', ['Au marché', 'At the market', 'Na feira', 'Auf dem Markt'], '', 'marche', 'manger2'), t('🍝', ['Au restaurant', 'Restaurant', 'Restaurante', 'Restaurant'], '', 'ville', 'resto')],
+            propre: () => [t('🚿', ['Douche', 'Shower', 'Ducha', 'Dusche'], 100, 'sdb', 'douche'), t('🛁', ['Bain', 'Bath', 'Banho', 'Bad'], 90, 'sdb', 'bain'), t('🪥', ['Lavabo', 'Sink', 'Pia', 'Waschbecken'], '10…14', 'sdb', 'lavabo'), t('🩹', ['Pharmacie', 'Medicine cabinet', 'Farmacinha', 'Hausapotheke'], '', () => Sante.ouvrir())],
             moral: () => [t('🎬', ['Cinéma', 'Cinema', 'Cinema', 'Kino'], '10…28', 'ville', 'cinema'), t('😎', ['Bronzer', 'Sunbathe', 'Tomar sol', 'Sonnen'], 14, 'plage', 'bronzer'), t('🎮', ['Jeux du téléphone', 'Phone games', 'Jogos do celular', 'Handyspiele'], 6, () => Telephone.ouvrir('jeux')), t('🎱', ['Salle de jeux', 'Arcade', 'Fliperama', 'Spielhalle'], '8…10', 'ville', 'jeux'), t('🎠', ['Balançoire', 'Swing', 'Balanço', 'Schaukel'], 6, 'parc', 'balancoire')],
             social: () => [t('👋', ['Parler à quelqu’un', 'Talk to someone', 'Falar com alguém', 'Mit jemandem reden'], '8…10', 'ville', 'gens'), t('💬', ['Écrire à un ami', 'Text a friend', 'Escrever a um amigo', 'Freund schreiben'], 4, () => Telephone.ouvrir('messages')), t('📞', ['Appeler', 'Call', 'Ligar', 'Anrufen'], '5…6', () => Monde.amis()), t('🧺', ['Pique-nique', 'Picnic', 'Piquenique', 'Picknick'], 35, 'parc', 'piquenique'), t('🎧', ['Sortir danser', 'Go dancing', 'Sair pra dançar', 'Tanzen gehen'], 15, 'ville', 'disco')],
             inspi: () => [t('🚶', ['Balade au parc', 'Walk in the park', 'Passeio no parque', 'Spaziergang im Park'], 35, 'parc', 'fontaine'), mien ? t('🎸', ['Jouer de la musique', 'Play music', 'Tocar música', 'Musik spielen'], 10, 'maison', 'jouer_' + mien) : t('🎸', ['Acheter un instrument', 'Buy an instrument', 'Comprar instrumento', 'Instrument kaufen'], 10, () => Monde.objets('instrument')), t('🐎', ['Monter à cheval', 'Ride a horse', 'Andar a cavalo', 'Reiten'], 12, 'ville', 'ferme'), t('🧘', ['Yoga', 'Yoga', 'Ioga', 'Yoga'], 8, 'ville', 'sport'), t('💭', ['Attraper des rêves', 'Catch dreams', 'Pegar sonhos', 'Träume fangen'], 1, 'maison', 'dormir')]
@@ -129,8 +142,10 @@
     }
     // Il manque quelque chose : on le dit et on montre où aller
     function manque(quoi, n) {
+        if (Monet.depannage(quoi, n)) return;
         if (quoi === 'demain') return notify(L('☀️ Déjà fait aujourd’hui. À demain !', '☀️ Done for today. See you tomorrow!', '☀️ Já fez hoje. Até amanhã!', '☀️ Heute schon gemacht. Bis morgen!'));
         if (quoi === 'dates') return notify(L('🎫 Prochaines dates la semaine prochaine', '🎫 New dates next week', '🎫 Novas datas na próxima semana', '🎫 Neue Termine nächste Woche'));
+        if ((quoi === 'voix' || quoi === 'dates') && Sante.auLit()) return Sante.manque();
         if (quoi === 'voix') return notify(L('🍯 Deux sons par jour. À demain !', '🍯 Two songs a day. See you tomorrow!', '🍯 Duas músicas por dia. Até amanhã!', '🍯 Zwei Songs pro Tag. Bis morgen!'));
         if (quoi === 'energie') { notify(`⚡ ${Math.floor(p().energy)} / ${n}`); return Monde.guider('maison', 'dormir'); }
         notify(`💰 ${enMonnaie(n)}`); comment('argent');

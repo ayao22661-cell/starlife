@@ -16,6 +16,7 @@
     const BESOINS = [
         ['forme', '#18A66A', ['Forme', 'Fitness', 'Forma', 'Fitness']],
         ['faim', '#E8890C', ['Repas', 'Food', 'Comida', 'Essen']],
+        ['propre', '#17A2A2', ['Hygiène', 'Hygiene', 'Higiene', 'Hygiene']],
         ['moral', '#FF4B3E', ['Moral', 'Mood', 'Humor', 'Laune']],
         ['social', '#1B7FDB', ['Vie sociale', 'Social life', 'Vida social', 'Freunde']],
         ['inspi', '#8A5BD6', ['Inspiration', 'Inspiration', 'Inspiração', 'Inspiration']]
@@ -87,6 +88,9 @@
         ['foodtruck', 0, 'voiture', ['Food truck', 'Food truck', 'Food truck', 'Foodtruck'], 120],
         ['helico', 0, 'voiture', ['Hélicoptère', 'Helicopter', 'Helicóptero', 'Hubschrauber'], 250],
         ['montgolfiere', 0, 'voiture', ['Montgolfière', 'Hot-air balloon', 'Balão', 'Heißluftballon'], 200],
+        ['skate', 0, 'voiture', ['Skate', 'Skateboard', 'Skate', 'Skateboard'], 60],
+        ['chevalblanc', 0, 'voiture', ['Cheval blanc', 'White horse', 'Cavalo branco', 'Weißes Pferd'], 300],
+        ['avion', 0, 'voiture', ['Jet privé', 'Private jet', 'Jato particular', 'Privatjet'], 600],
         ['fontaine', 0, 'deco', ['Fontaine', 'Fountain', 'Fonte', 'Brunnen'], 80],
         ['statue', 0, 'deco', ['Statue', 'Statue', 'Estátua', 'Statue'], 100],
         ['flechettes', 0, 'deco', ['Fléchettes', 'Darts', 'Dardos', 'Darts'], 40]
@@ -96,13 +100,17 @@
     const nbAlbums = () => inv().released.filter(s => s.isAlbum).length;
     const O = {
         sons: n => [L('Sons publiés', 'Songs released', 'Músicas lançadas', 'Songs veröffentlicht'), nbSons, n, 'platine'],
-        fans: n => ['Fans', () => p().fans, n, 'telephone'],
+        fans: n => [L('Fans', 'Fans', 'Fãs', 'Fans'), () => p().fans, n, 'telephone'],
         niveau: n => [L('Niveau', 'Level', 'Nível', 'Level'), () => p().level, n, 'trophee'],
         concerts: n => [L('Concerts donnés', 'Concerts played', 'Shows feitos', 'Konzerte gespielt'), () => game.stats.concertsDone, n, 'micro'],
-        streams: n => ['Streams', () => p().streams, n, 'casque'],
+        streams: n => [L('Écoutes', 'Streams', 'Streams', 'Streams'), () => p().streams, n, 'casque'],
         albums: n => [L('Albums', 'Albums', 'Álbuns', 'Alben'), nbAlbums, n, 'enceinte'],
         maison: n => [L('Logement : ', 'Home: ', 'Moradia: ', 'Zuhause: ') + window.T(LOGEMENTS[n][4]), () => game.sim.maison, n, 'maison'],
         talent: n => [L('Un talent à ', 'One talent at ', 'Um talento em ', 'Ein Talent auf ') + n, () => Math.max(...Object.values(game.sim.talents)), n, 'guitare'],
+        tournees: n => [L('Tournées finies', 'Tours completed', 'Turnês concluídas', 'Touren geschafft'), () => Carriere.etat().tours, n, 'van'],
+        trophees: n => [L('Trophées', 'Trophies', 'Troféus', 'Trophäen'), () => Carriere.etat().tro.length, n, 'trophee'],
+        premier: n => [L('Semaines n°1', 'Weeks at number one', 'Semanas em 1º', 'Wochen auf Platz 1'), () => Carriere.etat().n1, n, 'casque'],
+        reves: n => [L('Grands rêves', 'Big dreams', 'Grandes sonhos', 'Große Träume'), () => (Carriere.etat().reve || { n: 0 }).n, n, 'scene'],
         couverts: n => [L('Partenaires', 'Sponsors', 'Patrocínios', 'Sponsoren'), () => (p().sponsors || []).length, n, 'montre']
     };
     // nom, objectifs, récompense (F CFA)
@@ -111,9 +119,12 @@
         [['Espoir du quartier', 'Local hopeful', 'Promessa do bairro', 'Hoffnung im Viertel'], () => [O.sons(6), O.fans(2500), O.concerts(2), O.maison(1)], 80000],
         [['Artiste de la ville', 'City artist', 'Artista da cidade', 'Künstler der Stadt'], () => [O.niveau(5), O.fans(12000), O.streams(1000000), O.couverts(2)], 400000],
         [['Révélation', 'Breakthrough', 'Revelação', 'Durchbruch'], () => [O.niveau(7), O.fans(60000), O.concerts(20), O.maison(2)], 2000000],
-        [['Vedette nationale', 'National star', 'Estrela nacional', 'Nationaler Star'], () => [O.albums(3), O.fans(300000), O.talent(70), O.concerts(45)], 10000000],
-        [['Star du continent', 'Continental star', 'Estrela do continente', 'Star des Kontinents'], () => [O.niveau(14), O.fans(1500000), O.maison(3), O.albums(8)], 50000000],
-        [['Star mondiale', 'World star', 'Estrela mundial', 'Weltstar'], () => [O.niveau(22), O.fans(10000000), O.concerts(160), O.maison(4)], 300000000],
+        [['Vedette nationale', 'National star', 'Estrela nacional', 'Nationaler Star'], () => [O.albums(4), O.fans(250000), O.talent(70), O.concerts(35)], 6000000],
+        [['Star du continent', 'Continental star', 'Estrela do continente', 'Star des Kontinents'], () => [O.niveau(8), O.fans(1000000), O.maison(3), O.albums(9)], 25000000],
+        [['Idole d’une génération', 'Voice of a generation', 'Ídolo de uma geração', 'Idol einer Generation'], () => [O.tournees(10), O.fans(4000000), O.trophees(9)], 80000000],
+        [['Phénomène', 'Phenomenon', 'Fenômeno', 'Phänomen'], () => [O.niveau(11), O.fans(12000000), O.premier(2), O.albums(22)], 180000000],
+        [['Star mondiale', 'World star', 'Estrela mundial', 'Weltstar'], () => [O.niveau(14), O.fans(30000000), O.concerts(230), O.maison(4)], 400000000],
+        [['Icône éternelle', 'Eternal icon', 'Ícone eterno', 'Ewige Ikone'], () => [O.reves(4), O.fans(80000000), O.trophees(32), O.premier(20)], 1000000000],
         [['Légende', 'Legend', 'Lenda', 'Legende'], () => [], 0]
     ];
 
@@ -123,15 +134,15 @@
         const s = game.sim, P = window.PAYS_ACTIF;
         // On complète sur place : une copie ferait perdre les gains en cours d'écriture
         const complete = (o, base) => { Object.keys(base).forEach(k => { if (o[k] === undefined) o[k] = base[k]; }); return o; };
-        s.besoins = complete(s.besoins || {}, { forme: 80, faim: 75, moral: 70, social: 60, inspi: 65 });
+        s.besoins = complete(s.besoins || {}, { forme: 80, faim: 75, propre: 70, moral: 70, social: 60, inspi: 65 });
         s.talents = complete(s.talents || {}, { chant: 8, danse: 8, ecriture: 8, composition: 8, scene: 8 });
         s.age = s.age || 18; s.tours = s.tours || 0; s.maison = s.maison || 0; s.etape = s.etape || 0;
         s.objets = s.objets || []; s.pieces = s.pieces ?? 30; s.journal = s.journal || [];
-        if (P && !P.genres.some(g => g[0] === s.genre)) s.genre = P.genres[0][0];
+        if (P && !P.genres.some(g => g[0] === s.genre) && !(window.Carriere && Carriere.genre(s.genre))) s.genre = P.genres[0][0];
         return s;
     }
-    const famille = genre => { const g = window.PAYS_ACTIF.genres.find(x => x[0] === genre); return g ? g[2] : 'pop'; };
-    const nomGenre = genre => { const g = window.PAYS_ACTIF.genres.find(x => x[0] === genre); return g ? g[1] : genre; };
+    const famille = genre => { const g = Carriere.genre(genre); return g ? g[2] : 'pop'; };
+    const nomGenre = genre => { const g = Carriere.genre(genre); return g ? g[1] : genre; };
 
     function noter(txt) {
         const s = sim();
@@ -139,7 +150,7 @@
         s.journal.length = Math.min(s.journal.length, 40);
     }
     function moisCourt() {
-        return `${L('Jour', 'Day', 'Dia', 'Tag')} ${(sim().tours || 0) + 1}`;
+        return Temps.date(undefined, true);
     }
     // Après la dernière étape, la carrière continue : Légende ★1, ★2, ★3… sans fin.
     // Chaque étoile demande un peu plus que ce qu'on avait en la commençant.
@@ -159,20 +170,20 @@
         const talent = utiles.reduce((a, t) => a + s.talents[t], 0) / utiles.length;
         const humeur = (s.besoins.moral + s.besoins.inspi) / 2;
         const instruments = OBJETS.filter(o => o[2] === 'instrument' && s.objets.includes(o[0])).length * 2;
-        return Math.round(talent * 0.2 + (humeur - 50) * 0.16 + (theme === s.genre ? 5 : 0) + instruments);
+        return Math.round(talent * 0.2 + (humeur - 50) * 0.16 + (theme === s.genre ? 5 : 0) + instruments + Carriere.bonus(theme));
     }
     function multiStreams(song) {
         const i = window.PAYS_ACTIF.genres.findIndex(g => g[0] === song.theme);
-        return i < 0 ? 1 : POPULARITE[i];
+        return (i < 0 ? 1 : POPULARITE[i]) * Carriere.audience(song.theme);
     }
     function multiFans() {
         const s = sim();
-        return OBJETS.reduce((m, o) => s.objets.includes(o[0]) ? m + (o[2] === 'voiture' ? .02 : o[2] === 'look' ? .01 : 0) : m, 1);
+        return OBJETS.reduce((m, o) => s.objets.includes(o[0]) ? m + (o[2] === 'voiture' ? .02 : o[2] === 'look' ? .01 : 0) : m, 1 + Carriere.fans());
     }
     function apresSon(theme) {
         const s = sim();
         TALENTS_FAMILLE[famille(theme)].forEach(t => { s.talents[t] = borne(s.talents[t] + 2); });
-        Temps.fait('son'); Temps.avancer(90);
+        Temps.fait('son'); Temps.avancer(90); Carriere.pratiquer(theme);
         s.besoins.inspi = borne(s.besoins.inspi - 12);
     }
     function apresConcert() { const s = sim(); s.talents.scene = borne(s.talents.scene + 2); s.besoins.moral = borne(s.besoins.moral + 10); s.besoins.forme = borne(s.besoins.forme - 12); }
@@ -181,7 +192,7 @@
         if (['n1_rue', 'n1_openmic', 'n2_live', 'n5_tournee', 'n3_tv'].includes(act.id)) s.talents.scene = borne(s.talents.scene + 1);
         if (['n1_tiktok', 'n3_clip'].includes(act.id)) s.talents.danse = borne(s.talents.danse + 1);
         if (act.energy > 0) s.besoins.forme = borne(s.besoins.forme - act.energy * 0.12);
-        if (act.id === 'gombo') s.besoins.moral = borne(s.besoins.moral - 4);
+        if (act.id === 'gombo') s.boulot = (s.boulot || 0) + 1, s.besoins.moral = borne(s.besoins.moral - 4);
         if (act.id === 'rest') { s.besoins.forme = borne(s.besoins.forme + 15); s.besoins.moral = borne(s.besoins.moral + 5); }
     }
 
@@ -207,12 +218,13 @@
         if (dormi) p().energy = Math.max(40, p().energyMax - bas.length * 12);
         if (bas.length) addNews(`${L('Prends soin de toi', 'Take care of yourself', 'Cuide-se', 'Achte auf dich')} : ${bas.map(b => window.T(b[2]).toLowerCase()).join(', ')}`, 'danger');
 
-        if (s.tours % 49 === 0) {
+        if (s.tours % 365 === 0) { // l'anniversaire, une fois par vraie année
             s.age++;
             s.besoins.moral = borne(s.besoins.moral + 20);
             const t = `${L('Joyeux anniversaire', 'Happy birthday', 'Feliz aniversário', 'Alles Gute zum Geburtstag')} : ${s.age} ${L('ans', 'years old', 'anos', 'Jahre')} !`;
             noter(t); addNews(t, 'success');
         }
+        Sante.matin(dormi);
         verifierCarriere();
     }
 
@@ -261,7 +273,7 @@
         if (i <= s.maison || !payer(X(l[1]))) return;
         s.maison = i; s.besoins.moral = borne(s.besoins.moral + 25);
         const t = `${L('Emménagement', 'Moved in', 'Mudança', 'Einzug')} : ${window.T(l[4])}`;
-        noter(t); addNews(t, 'success');
+        noter(t); addNews(t, 'success'); Buzz.presse('maison', window.T(l[4]));
         verifierCarriere(); return fini();
     };
     window.acheterObjet = function (id) {
@@ -314,7 +326,7 @@
                  [['Rester concentré sur la musique', 'Focus on music', 'Focar na música', 'Auf die Musik konzentrieren'], () => { b('inspi', 15); }]]),
             E('mariage', '💍', ['Et si on se mariait ?', 'Shall we get married?', 'Vamos nos casar?', 'Wollen wir heiraten?'],
                 ['Tout le monde attend votre réponse, surtout vos deux familles.', 'Everyone is waiting for your answer, both families most of all.', 'Todos esperam a resposta, principalmente as famílias.', 'Alle warten auf eure Antwort, vor allem beide Familien.'],
-                () => R().partner.name && R().partner.status !== 'marié' && R().partner.affection >= 85 && sim().age >= 20,
+                () => R().partner.name && R().partner.status !== 'marié' && R().partner.affection >= 85 && sim().tours >= 98,
                 [[['Organiser la fête', 'Plan the party', 'Organizar a festa', 'Die Feier planen'], () => { R().partner.status = 'marié'; p().cash = Math.max(0, p().cash - X(150000)); b('moral', 40); aff('family', 20); noter(`${L('Mariage avec', 'Married', 'Casamento com', 'Hochzeit mit')} ${R().partner.name}`); }],
                  [['Attendre encore un peu', 'Wait a little longer', 'Esperar mais um pouco', 'Noch etwas warten'], () => { aff('partner', -10); }]]),
             E('famille', '🎂', ['Grande fête de famille', 'Big family party', 'Grande festa de família', 'Großes Familienfest'],

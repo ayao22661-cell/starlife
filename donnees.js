@@ -12,7 +12,8 @@
 
     const LANGS = ['fr', 'en', 'pt', 'de'];
     let li = 0;
-    const T = a => Array.isArray(a) ? (a[li] || a[0]) : a;
+    const T = a => !Array.isArray(a) ? a : li < 0 ? window.Langues.traduire(a) : (a[li] || a[0]);
+    window.reglerLangue = c => { li = LANGS.indexOf(c); };
     window.T = T;
     window.LANG = 'fr';
 
@@ -158,7 +159,7 @@
         ['n2_ecole', 2, 30, 35000, 4, 80, 25, 'green', ['Atelier dans une école', 'School workshop', 'Oficina na escola', 'Workshop in der Schule'], ['Apprends à des enfants à écrire leur première chanson.', 'Help kids write their first song.', 'Ajude crianças a escrever a primeira música.', 'Hilf Kindern bei ihrem ersten Song.']],
         ['radio', 3, 30, -20000, 12, 200, 20, 'purple', ['Passage radio', 'Radio session', 'Sessão na rádio', 'Radio-Session'], ['Interview et chanson en direct le matin à {city}.', 'Interview and live song on the {city} morning show.', 'Entrevista e música ao vivo de manhã em {city}.', 'Interview und Live-Song am Morgen in {city}.']],
         ['n3_tv', 3, 40, 0, 25, 350, 40, 'purple', ['Émission télé', 'TV show', 'Programa de TV', 'TV-Show'], ['Le pays te découvre un samedi soir.', 'The country meets you on a Saturday night.', 'O país te conhece num sábado à noite.', 'Das Land lernt dich am Samstagabend kennen.']],
-        ['n3_clip', 3, 60, -150000, 25, 700, 70, 'purple', ['Tourner un clip', 'Shoot a music video', 'Gravar um clipe', 'Musikvideo drehen'], ['Décors, danseurs, lumière : ta chanson prend vie.', 'Sets, dancers, lights: your song comes alive.', 'Cenário, dança e luz: sua música ganha vida.', 'Kulissen, Tanz, Licht: dein Song wird lebendig.']],
+        ['n3_clip', 3, 25, 0, 0, 0, 0, 'purple', ['Tourner un clip', 'Shoot a music video', 'Gravar um clipe', 'Musikvideo drehen'], ['Décors, danseurs, lumière : ta chanson prend vie.', 'Sets, dancers, lights: your song comes alive.', 'Cenário, dança e luz: sua música ganha vida.', 'Kulissen, Tanz, Licht: dein Song wird lebendig.']],
         ['n3_caritatif', 3, 40, 0, 15, 500, 60, 'green', ['Concert solidaire', 'Charity concert', 'Show solidário', 'Benefizkonzert'], ['Tous les bénéfices vont à une association locale.', 'All proceeds go to a local charity.', 'Toda a renda vai para uma associação.', 'Alle Einnahmen gehen an einen Verein.']],
         ['n4_feat', 4, 70, -500000, 45, 3000, 110, 'purple', ['Duo international', 'International duet', 'Dueto internacional', 'Internationales Duett'], ["Une star d'un autre pays chante avec toi.", 'A star from abroad sings with you.', 'Uma estrela de fora canta com você.', 'Ein Star aus dem Ausland singt mit dir.']],
         ['n4_doc', 4, 45, 250000, 20, 2000, 80, 'purple', ['Documentaire sur ta vie', 'Documentary', 'Documentário', 'Doku über dich'], ["Une équipe te suit pendant une semaine, sans filtre.", 'A crew follows you for a week, no filter.', 'Uma equipe te acompanha por uma semana.', 'Ein Team begleitet dich eine Woche lang.']],
@@ -210,13 +211,17 @@
     ];
 
     const MAISONS = [
-        ['label_indie', 3, 500000, 1000000, .10, ['Petit Phare Records', 'Little Lighthouse Records', 'Farolzinho Discos', 'Kleiner Leuchtturm Records'], ['Un label à taille humaine qui te laisse libre.', 'A small label that leaves you free.', 'Um selo pequeno que te deixa livre.', 'Ein kleines Label, das dir Freiheit lässt.']],
-        ['label_babi', 5, 2500000, 5000000, .15, ['Maison Boréale', 'Boreal House', 'Casa Boreal', 'Haus Boreal'], ['La maison dont tout le monde parle au pays.', 'The label everyone in the country talks about.', 'A gravadora de que todos falam.', 'Das Label, über das alle reden.']],
-        ['label_major', 8, 30000000, 50000000, .30, ['Planète Musique', 'Planet Music', 'Planeta Música', 'Planet Musik'], ['Le monde entier, mais ils gardent une grosse part.', 'The whole world, but they keep a big share.', 'O mundo inteiro, mas ficam com boa parte.', 'Die ganze Welt, aber sie behalten viel.']]
+        // le dernier mot : ce que le label apporte (voir carriere.js)
+        ['label_indie', 2, 400000, 250000, .10, ['Petit Phare Records', 'Little Lighthouse Records', 'Farolzinho Discos', 'Kleiner Leuchtturm Records'], ['Un label à taille humaine qui te laisse libre.', 'A small label that leaves you free.', 'Um selo pequeno que te deixa livre.', 'Ein kleines Label, das dir Freiheit lässt.'], 'libre'],
+        ['label_piste', 3, 2000000, 700000, .13, ['Piste aux Étoiles', 'Dancefloor Records', 'Pista Discos', 'Tanzflur Records'], ['Ils savent faire parler de toi.', 'They know how to get people talking.', 'Eles sabem fazer falar de você.', 'Sie bringen dich ins Gespräch.'], 'promo'],
+        ['label_babi', 4, 12000000, 2500000, .16, ['Maison Boréale', 'Boreal House', 'Casa Boreal', 'Haus Boreal'], ['La maison dont tout le monde parle au pays.', 'The label everyone in the country talks about.', 'A gravadora de que todos falam.', 'Das Label, über das alle reden.'], 'scene'],
+        ['label_velours', 6, 60000000, 8000000, .20, ['Studio Velours', 'Velvet Studio', 'Estúdio Veludo', 'Studio Samt'], ['Les meilleurs micros du monde, et un canapé moelleux.', 'The best microphones in the world, and a soft sofa.', 'Os melhores microfones do mundo e um sofá macio.', 'Die besten Mikros der Welt und ein weiches Sofa.'], 'studio'],
+        ['label_major', 8, 400000000, 40000000, .26, ['Planète Musique', 'Planet Music', 'Planeta Música', 'Planet Musik'], ['Le monde entier, mais ils gardent une grosse part.', 'The whole world, but they keep a big share.', 'O mundo inteiro, mas ficam com boa parte.', 'Die ganze Welt, aber sie behalten viel.'], 'monde'],
+        ['label_comete', 11, 5000000000, 250000000, .30, ['Comète Internationale', 'Comet International', 'Cometa Internacional', 'Komet International'], ['Même les satellites passent leurs chansons.', 'Even satellites play their songs.', 'Até os satélites tocam as músicas deles.', 'Sogar Satelliten spielen ihre Songs.'], 'star']
     ];
 
     // Paliers de salles : [coût, fans, sons, niveau, places, billet, XP]
-    const SALLES = [[60000, 300, 1, 1, 100, 1000, 50], [700000, 2500, 3, 2, 500, 2000, 150], [15000000, 15000, 6, 3, 4000, 5000, 500], [150000000, 100000, 10, 4, 20000, 10000, 2000], [600000000, 600000, 16, 6, 60000, 13000, 6000]];
+    const SALLES = [[60000, 300, 1, 1, 100, 1000, 50], [450000, 2500, 3, 2, 500, 2000, 150], [15000000, 15000, 6, 3, 4000, 5000, 500], [150000000, 100000, 10, 4, 20000, 10000, 2000], [600000000, 600000, 16, 6, 60000, 13000, 6000]];
     const MONDE = [
         [['Tournée africaine', 'African tour', 'Turnê africana', 'Afrika-Tour'], [900000000, 2000000, 20, 7, 80000, 14000, 9000]],
         [['Tournée asiatique', 'Asian tour', 'Turnê asiática', 'Asien-Tour'], [1800000000, 5000000, 25, 8, 100000, 19500, 16000]],
@@ -225,6 +230,12 @@
 
     // [niveau, effet, titre, description]
     const EVENEMENTS = [
+        [1, { buzz: 6, fans: 250 }, ['Repris à l’école', 'Sung at school', 'Cantado na escola', 'In der Schule gesungen'], ['Une chorale de 60 enfants chante ton refrain. Un peu faux, très fort.', 'A choir of 60 children sings your chorus. Slightly off, very loud.', 'Um coral de 60 crianças canta seu refrão. Meio desafinado, bem alto.', 'Ein Chor aus 60 Kindern singt deinen Refrain. Leicht schief, sehr laut.']],
+        [1, { cash: 9000, buzz: 3 }, ['Trésor du canapé', 'Sofa treasure', 'Tesouro do sofá', 'Sofa-Schatz'], ['Sous les coussins : des pièces, un médiator et ton vieux badge.', 'Under the cushions: coins, a guitar pick and your old badge.', 'Debaixo das almofadas: moedas, uma palheta e seu crachá antigo.', 'Unter den Kissen: Münzen, ein Plektrum und dein alter Ausweis.']],
+        [2, { fans: 1500, buzz: 7 }, ['Danse virale', 'Viral dance', 'Dança viral', 'Virale Tanzeinlage'], ['Un pompier danse sur ton son devant sa caserne. 4 millions de vues.', 'A firefighter dances to your song at the station. 4 million views.', 'Um bombeiro dança sua música no quartel. 4 milhões de visualizações.', 'Ein Feuerwehrmann tanzt vor der Wache zu deinem Song. 4 Millionen Aufrufe.']],
+        [2, { energy: -12, buzz: 5 }, ['Alarme en plein concert', 'Alarm mid-concert', 'Alarme no meio do show', 'Alarm mitten im Konzert'], ['Tu transformes l’alarme en rythme. Le public en redemande.', 'You turn the alarm into a beat. The crowd wants more.', 'Você transforma o alarme em batida. O público pede mais.', 'Du machst aus dem Alarm einen Beat. Das Publikum will mehr.']],
+        [3, { cash: 60000 }, ['Ta musique dans un ascenseur', 'Your music in a lift', 'Sua música no elevador', 'Deine Musik im Aufzug'], ['Un grand hôtel passe ton son dans l’ascenseur. Les gens refusent de sortir.', 'A big hotel plays your song in the lift. People refuse to get out.', 'Um grande hotel toca sua música no elevador. Ninguém quer sair.', 'Ein großes Hotel spielt deinen Song im Aufzug. Niemand will aussteigen.']],
+        [4, { fans: 12000, buzz: 10 }, ['Statue de sable', 'Sand statue', 'Estátua de areia', 'Sandstatue'], ['Un sculpteur fait ton portrait géant sur la plage. La marée aussi veut un autographe.', 'A sculptor makes a giant sand portrait of you. The tide wants an autograph too.', 'Um escultor faz seu retrato gigante na praia. A maré também quer autógrafo.', 'Ein Künstler formt dein Riesenporträt am Strand. Auch die Flut will ein Autogramm.']],
         [1, { fans: 400, buzz: 5 }, ['Le quartier te soutient', 'The neighbourhood backs you', 'O bairro te apoia', 'Das Viertel steht hinter dir'], ['Tes voisins partagent ta chanson dans tous leurs groupes.', 'Your neighbours share your song in every group chat.', 'Os vizinhos compartilham sua música.', 'Deine Nachbarn teilen deinen Song überall.']],
         [1, { xp: 60, energy: 20 }, ['Nuit inspirée', 'Inspired night', 'Noite inspirada', 'Inspirierte Nacht'], ['Une mélodie te réveille à 3 h du matin. Tu la notes vite.', 'A melody wakes you at 3 am. You write it down fast.', 'Uma melodia te acorda às 3h. Você anota.', 'Eine Melodie weckt dich um 3 Uhr. Schnell notiert.']],
         [1, { cash: -5000, energy: -10 }, ['Micro en panne', 'Broken microphone', 'Microfone quebrado', 'Mikro kaputt'], ['Un faux contact. Il faut le faire réparer.', 'A loose wire. It needs repairing.', 'Mau contato. Precisa consertar.', 'Wackelkontakt. Muss repariert werden.']],
@@ -359,10 +370,7 @@
     // ═════════════════════════════════════════
     function construirePack(id) {
         const P = PAYS.find(p => p.id === id) || PAYS[0];
-        li = Math.max(0, LANGS.indexOf(P.lang));
-        window.LANG = P.lang;
         window.PAYS_ACTIF = P;
-        document.documentElement.lang = P.lang;
         const F = a => T(a).replace(/\{(spot|job|food|city)\}/g, (_, k) => P[k]);
         const prix = v => Math.floor(v * P.currency.rate);
 
@@ -370,13 +378,13 @@
         Object.keys(UI).forEach(k => { ui[k] = F(UI[k]); });
         ui.studioAlbumCost = prix(2000000).toLocaleString() + ' ' + P.currency.symbol + ' · 90 ⚡';
         ui.bizStreamsLabel = 'Streams (' + P.currency.symbol + ')';
-        ui.bizSponsorsLabel = ({ fr: 'Partenaires', en: 'Sponsors', pt: 'Patrocínios', de: 'Sponsoren' })[P.lang] + ' (' + P.currency.symbol + ')';
+        ui.bizSponsorsLabel = T(['Partenaires', 'Sponsors', 'Patrocínios', 'Sponsoren']) + ' (' + P.currency.symbol + ')';
         ui.notifItemRepairNoMoneyEnd = P.currency.symbol;
 
         const lyrics = {}, themes = {};
         const local = window.PAROLES_LOCALES && window.PAROLES_LOCALES[id];
-        P.genres.forEach(([gid, nom, fam]) => {
-            themes[gid] = nom;
+        P.genres.concat(window.GENRES_MONDE || []).forEach(([gid, nom, fam]) => {
+            themes[gid] = T(nom);
             if (local && local[gid]) { lyrics[gid] = local[gid]; return; }
             const L = PAROLES[fam], pick = a => T(a[Math.floor(Math.random() * a.length)]);
             lyrics[gid] = {
@@ -394,7 +402,7 @@
             packName: P.name, packId: P.id, CURRENCY: P.currency, UI: ui,
             AVATARS: PROFILS.map(a => ({ id: a.id, sexe: a.sexe, img: a.img, talent: a.talent, name: T(a.name), desc: T(a.desc) })),
             SPONSORS: PARTENAIRES.map((s, i) => ({ id: 'part_' + i, reqFans: s[0], weekly: prix(s[1]), name: T(s[2]), desc: F(s[3]) })),
-            LABELS: MAISONS.map(m => ({ id: m[0], reqLevel: m[1], reqStreams: m[2], bonusCash: m[3], cut: m[4], name: T(m[5]), desc: T(m[6]) })),
+            LABELS: MAISONS.map(m => ({ id: m[0], reqLevel: m[1], reqStreams: m[2], bonusCash: m[3], cut: m[4], name: T(m[5]), desc: T(m[6]), service: m[7] })),
             CLASH_TARGETS: P.rivaux.map((n, i) => ({ name: n, power: [1, 2, 3, 5, 7, 9][i], req: [1, 1, 2, 3, 4, 5][i], desc: P.genres[i % 6][1], color: ['border-blue-500', 'border-yellow-500', 'border-green-500', 'border-blue-400', 'border-red-500', 'border-yellow-600'][i] })),
             CONCERT_VENUES: P.venues.map((n, i) => salle(n, SALLES[i], i)).concat(MONDE.map((m, i) => salle(T(m[0]), m[1], 'monde' + i))),
             BEATS_POOL: PRODS.map(b => ({ id: b[0], price: b[1], qualityMin: b[2], qualityMax: b[3], name: T(b[4]), desc: T(b[5]) })),
@@ -406,7 +414,7 @@
     }
     function bonusTexte(type, v) {
         if (type === 'quality_boost') return T([`+${v} qualité`, `+${v} quality`, `+${v} qualidade`, `+${v} Qualität`]);
-        if (type === 'energy_max') return T([`+${v} énergie max`, `+${v} max energy`, `+${v} energia máx.`, `+${v} max. Energie`]);
+        if (type === 'energy_max') return T([`+${v} énergie par jour`, `+${v} energy a day`, `+${v} energia por dia`, `+${v} Energie am Tag`]);
         return `+${Math.round(v * 100)} % ` + (type === 'xp_multiplier' ? 'XP' : T(['fans', 'fans', 'fãs', 'Fans']));
     }
 

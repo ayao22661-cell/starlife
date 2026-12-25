@@ -11,6 +11,18 @@
 <!-- three.js (licence MIT, assets/moteur) lit les modèles 3D : rien ne vient d'internet -->
 </head>
 <body>
+<!-- Logo du studio, une fois par lancement ; une touche le passe -->
+<div id="logo-studio"><div><img src="assets/kweni-mark.png" alt="Kweni Studio"><img src="assets/kweni-name.png" alt=""><img src="assets/kweni-studio.png" alt=""></div></div>
+<script>
+(function () {
+    const l = document.getElementById('logo-studio');
+    try { if (sessionStorage.getItem('starlife_logo')) return l.remove(); sessionStorage.setItem('starlife_logo', '1'); } catch (e) { /* tant pis, le logo repasse */ }
+    const fin = () => { l.classList.add('fini'); setTimeout(() => l.remove(), 500); };
+    l.onclick = fin;
+    // Le décompte part quand le logo est vraiment à l'écran : le chargement de la 3D retarde la première image
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(fin, 2400)));
+})();
+</script>
 <div class="app-container">
 
     <!-- La scène 3D occupe tout l'écran, l'interface est posée dessus -->
@@ -53,7 +65,7 @@
     <section id="feuille"><header><h2 id="feuille-titre"></h2><button class="rond" onclick="Monde.fermer()" aria-label="Fermer">×</button></header><div id="feuille-corps"></div></section>
 
     <!-- Le téléphone : écrans dans telephone.js, mini-jeux dans jeux.js -->
-    <section id="tel" aria-label="Téléphone"><div class="t-statut"><b id="tel-heure"></b><i></i><span>📶 🔋</span></div><h2 id="tel-titre"></h2><div id="tel-corps"></div><div class="t-bas"><button onclick="Telephone.retour()" aria-label="Retour">‹</button><button onclick="Telephone.va('accueil')" aria-label="Accueil">○</button><button onclick="Telephone.fermer()" aria-label="Fermer">×</button></div></section>
+    <section id="tel" aria-label="Téléphone"><div class="t-statut"><b id="tel-heure"></b><i></i><span>📶 <button id="tel-bat" onclick="Telephone.va('batterie')" aria-label="Batterie"></button></span></div><h2 id="tel-titre"></h2><div id="tel-corps"></div><div class="t-bas"><button onclick="Telephone.retour()" aria-label="Retour">‹</button><button onclick="Telephone.va('accueil')" aria-label="Accueil">○</button><button onclick="Telephone.fermer()" aria-label="Fermer">×</button></div></section>
 
     <section id="menu-credits" class="menu">
         <header><h2 data-l='["Crédits","Credits","Créditos","Credits"]'></h2><button class="rond" onclick="accueil()" aria-label="Fermer">×</button></header>
@@ -100,7 +112,8 @@
     <div id="onboarding-overlay" class="plein">
         <div id="step-pseudo"><h2 data-u="onboardingHeadline"></h2>
             <input id="player-pseudo-input" type="text" maxlength="18" autocomplete="off" onkeydown="if(event.key==='Enter')submitPseudo()">
-            <button class="btn large" onclick="submitPseudo()" data-u="onboardingValidateBtn"></button></div>
+            <button class="btn large" onclick="submitPseudo()" data-u="onboardingValidateBtn"></button>
+            <button class="btn second" onclick="Langues.changer()" data-l='["🗣️ Langue","🗣️ Language","🗣️ Idioma","🗣️ Sprache"]'></button></div>
         <div id="step-tutorial" class="hidden"><h2 id="welcome-pseudo-text"></h2>
             <div class="tuto"><span>👆</span><b data-l='["Touche les gens et les objets","Tap people and things","Toque nas pessoas e coisas","Tippe Leute und Dinge an"]'></b><span>🎙️</span><b data-l='["Enregistre, publie, joue sur scène","Record, release, perform","Grave, lance, suba ao palco","Aufnehmen, veröffentlichen, auftreten"]'></b><span>🌙</span><b data-l='["Vis ta journée, puis va dormir","Live your day, then go to sleep","Viva o dia e vá dormir","Leb deinen Tag und geh schlafen"]'></b></div>
             <button class="btn large" onclick="startGameOnboarding()" data-u="tutorialBtn"></button></div>
@@ -125,6 +138,8 @@
         <h2 data-u="charSelectHeadline"></h2><div id="avatar-grid"></div>
         <button class="btn large" id="btn-confirm-avatar" onclick="confirmCharacterSelection()" disabled data-u="charSelectBtn"></button></div></div>
 
+    <div id="langue-ecran" class="plein hidden"><div><h1>STARLIFE</h1><p>🗣️</p><div id="langue-liste"></div></div></div>
+
     <div id="pays-ecran" class="plein hidden"><div><h1>STARLIFE</h1><p>🌍</p><div id="pays-liste"></div></div></div>
 
     <div id="loading-screen" class="plein"><h1>STARLIFE</h1><div class="barre"><i></i></div></div>
@@ -132,7 +147,13 @@
     <div id="global-notif" role="status"></div>
 </div>
 
+<script src="android.js"></script>
+<script src="icones.js"></script>
+<script src="langues.js"></script>
+<script src="langues-pays.js"></script>
 <script src="donnees.js"></script>
+<script src="paysdumonde.js"></script>
+<script src="regions.js"></script>
 <script src="sim.js"></script>
 <script src="ecrans.js"></script>
 <script src="moteur.js"></script>
@@ -149,13 +170,39 @@
 <script src="reseau.js"></script>
 <script src="social.js"></script>
 <script src="artistes.js"></script>
+<script src="buzz.js"></script>
+<script src="foule.js"></script>
+
 <script src="jeux.js"></script>
 <script src="salle.js"></script>
 <script src="football.js"></script>
 <script src="films.js"></script>
 <script src="guide.js"></script>
 <script src="boutique.js"></script>
+<script src="monetisation.js"></script>
+<script src="couture.js"></script>
 <script src="stage3d.js"></script>
+<script src="decor.js"></script>
+<script src="garde.js"></script>
+<script src="catalogue.js"></script>
+<script src="modes.js"></script>
+<script src="sante.js"></script>
+<script src="mobiles.js"></script>
+<script src="parcours.js"></script>
+<script src="ensemble.js"></script>
+<script src="magasin.js"></script>
+<script src="batterie.js"></script>
+<script src="beaute.js"></script>
+<script src="metiers.js"></script>
+<script src="vibz.js"></script>
+<script src="createur.js"></script>
+<script src="flux.js"></script>
+<script src="rencontres.js"></script>
+<script src="showbiz.js"></script>
+<script src="carriere.js"></script>
+<script src="medias.js"></script>
+<script src="zyeuto.js"></script>
+<script src="enligne.js"></script>
 <script type="module">
 import * as THREE from './assets/moteur/three.module.min.js';
 import { GLTFLoader } from './assets/moteur/addons/loaders/GLTFLoader.js';

@@ -7,7 +7,7 @@ const L4 = (...a) => window.T(a);
 const symbole = () => (window.CURRENCY && window.CURRENCY.symbol) || 'F';
 const enMonnaie = n => Math.floor(n).toLocaleString() + ' ' + symbole();
 const nettoyer = s => String(s).replace(/[<>]/g, '').trim();
-const nbCourt = n => n >= 1e9 ? (n / 1e9).toFixed(1) + L4(' Md', ' B', ' bi', ' Mrd.') : n >= 1e6 ? (n / 1e6).toFixed(1) + L4(' M', 'M', ' mi', ' Mio.') : n >= 1e4 ? Math.floor(n / 1e3) + L4(' k', 'K', ' mil', ' Tsd.') : Math.floor(n).toLocaleString();
+const nbCourt = n => (window.LANG === 'ar' ? '\u200F' : '') + (n >= 1e9 ? (n / 1e9).toFixed(1) + L4(' Md', ' B', ' bi', ' Mrd.') : n >= 1e6 ? (n / 1e6).toFixed(1) + L4(' M', 'M', ' mi', ' Mio.') : n >= 1e4 ? Math.floor(n / 1e3) + L4(' k', 'K', ' mil', ' Tsd.') : Math.floor(n).toLocaleString());
 
 // ─────────────────────────────────────────────
 // SAUVEGARDE
@@ -27,6 +27,7 @@ function loadGame() {
         return r;
     };
     game = fusion(game, lu);
+    game.player.energyMax = 100; game.player.energy = Math.min(100, game.player.energy); // jamais plus de 100
     return true;
 }
 
@@ -53,7 +54,10 @@ function init() {
         ecran.classList.add('opacity-0');
         setTimeout(() => { ecran.style.display = 'none'; }, 500);
         const accueil = document.getElementById('onboarding-overlay');
-        if (reprise) {
+        if (reprise && game.creation) { // langue changée à l'écran du nom
+            document.getElementById('player-pseudo-input').value = game.creation.nom;
+            afficherAvatar();
+        } else if (reprise) {
             accueil.classList.add('hidden');
             afficherAvatar();
             addNews(uiStr('welcomeBack') + game.player.name, 'info');
@@ -99,6 +103,7 @@ function startGameOnboarding() {
     o.classList.add('opacity-0');
     setTimeout(() => {
         o.classList.add('hidden');
+        delete game.creation;
         addNews(L4(`${game.player.name} commence sa carrière.`, `${game.player.name} starts a career.`, `${game.player.name} começa a carreira.`, `${game.player.name} startet die Karriere.`), 'success');
         sauver();
         updateUI();
@@ -242,7 +247,7 @@ function checkLevelUp() {
         monte++;
     }
     if (!monte) return;
-    game.player.energyMax = Math.min(200, game.player.energyMax + 2 * monte); game.player.energy = game.player.energyMax;
+    game.player.energy = game.player.energyMax; // monter de niveau remet en pleine forme
     showEventModal(L4('Niveau ', 'Level ', 'Nível ', 'Level ') + game.player.level,
         '',
         [{ val: `✨ +${monte * 2}` }, { val: `⚡ ${game.player.energyMax}` }], 'star');
@@ -255,8 +260,8 @@ function checkMilestones() {
     if (atteint <= (p.palierFans || 0)) return;
     p.palierFans = atteint;
     triggerConfetti();
-    Sim.noter(`${nbCourt(atteint)} fans`);
-    const titre = `${nbCourt(atteint)} FANS`;
+    Sim.noter(`${nbCourt(atteint)} ${L4('fans', 'fans', 'fãs', 'Fans')}`);
+    const titre = `${nbCourt(atteint)} ${L4('fans', 'fans', 'fãs', 'Fans').toLocaleUpperCase(window.LANG)}`;
     if (atteint === 10000000) showEventModal(L4('Légende vivante', 'Living legend', 'Lenda viva', 'Lebende Legende'),
         L4(`On chantera ${p.name} pendant des générations.`, `Generations will sing ${p.name}.`, `Gerações vão cantar ${p.name}.`, `Generationen werden ${p.name} singen.`), [{ val: '+' + nbCourt(atteint) + ' fans' }], 'star');
     ouvrirModale(() => showShareCard(titre));
@@ -271,6 +276,7 @@ function closeShareCard() {
 // ACTIVITÉS
 // ─────────────────────────────────────────────
 function performAction(act) {
+    if (act.id === 'n3_clip') return Telephone.ouvrir('tournage');
     if (act.id === 'clash_cible') { launchTargetedClash(); return; }
     if (Temps.dejaFait(act.id)) return Guide.manque('demain');
     Temps.fait(act.id); Sim.etat().activites = (Sim.etat().activites || 0) + 1;
@@ -334,7 +340,7 @@ function resolveLyricsMinigame(choix) {
 
 function finishRecording(couplet, note = .5) {
     if (!pendingSongData) return;
-    const { theme, beat, price, isImpro } = pendingSongData, p = game.player, duo = Monde.contacts()[Sim.etat().duo] || (Sim.etat().duoArt ? { n: Sim.etat().duoArt, ami: 0 } : null);
+    const { theme, beat, price, isImpro } = pendingSongData, p = game.player, duo = isImpro ? null : Ensemble.signer();
     let { name } = pendingSongData;
     pendingSongData = null;
     if (isImpro) { p.buzz += 1; updateUI(); return; }
@@ -344,10 +350,11 @@ function finishRecording(couplet, note = .5) {
     const objets = activeShopItems().filter(i => i.type === 'quality_boost' && p.inventory.items.includes(i.id) && (p.itemConditions || {})[i.id] !== 0).reduce((s, i) => s + i.boost, 0);
     const brut = beat.qualityMin + Math.random() * (beat.qualityMax - beat.qualityMin)
         + PERKS_TREE.flow.levels[p.skills.flow] + PERKS_TREE.lyrics.levels[p.skills.lyrics]
-        + objets + Sim.bonusQualite(theme) + (couplet === 'banger' ? 5 : couplet === 'flop' ? -5 : 0) + (note - .5) * 14 + (duo ? 8 : 0);
-    if (duo) { name += ` feat. ${duo.n}`; duo.ami = Math.min(100, duo.ami + 10); if (Sim.etat().duoArt === duo.n) p.buzz += 4; Sim.etat().duo = -1; Sim.etat().duoArt = Sim.etat().duoQui = ''; }
-    const quality = Math.round(Math.max(5, Math.min(100, brut)));
-    p.inventory.songs.push({ id: 'song_' + Date.now(), name, theme, quality, streams: 0, weeksOld: 0 });
+        + objets + Sim.bonusQualite(theme) + (couplet === 'banger' ? 5 : couplet === 'flop' ? -5 : 0) + (note - .5) * 14 + (duo ? duo.bonus : 0);
+    if (duo) name += duo.titre;
+    // Au-delà de 75, chaque point se mérite : un son à 100 reste rare toute la vie
+    const quality = Math.round(Math.max(5, Math.min(100, brut > 75 ? 75 + (brut - 75) * .15 : brut)));
+    p.inventory.songs.push({ id: 'song_' + Date.now() + Math.floor(Math.random() * 1000), name, theme, quality, streams: 0, weeksOld: 0, ...(duo ? { feat: duo.l } : {}) });
     Sim.apresSon(theme);
     addXP(20);
     addNews(`${L4('Nouveau son', 'New song', 'Nova música', 'Neuer Song')} : « ${name} », ${quality} %`, 'success');
@@ -356,34 +363,6 @@ function finishRecording(couplet, note = .5) {
     setTimeout(Monde.sons, 1500);
 }
 
-// Un album demande du temps : un seul tous les 28 jours de jeu
-function releaseAlbum() {
-    const p = game.player, cout = convertPrice(2000000);
-    if (p.inventory.released.filter(s => !s.isAlbum).length < 5) return notify('🎵 5');
-    const attente = Sim.etat().album === undefined ? 0 : Sim.etat().album + 28 - Sim.etat().tours;
-    if (attente > 0) return notify(`💿 ${L4('Prochain album dans', 'Next album in', 'Próximo álbum em', 'Nächstes Album in')} ${attente} ${L4('j', 'd', 'd', 'T.')}`);
-    if (p.cash < cout) return notify(`💰 ${enMonnaie(cout)}`);
-    if (p.energy < 90) return notify('⚡ 90');
-    Sim.etat().album = Sim.etat().tours; Temps.avancer(120);
-    const nom = Monde.titreAuto();
-
-    p.cash -= cout;
-    p.energy -= 90;
-    // La qualité d'un album est la moyenne de tes cinq meilleurs sons, plus ton talent
-    const top = p.inventory.released.filter(s => !s.isAlbum).map(s => s.quality).sort((a, b) => b - a).slice(0, 5);
-    const quality = Math.round(Math.max(20, Math.min(100, top.reduce((a, b) => a + b, 0) / 5 + 5 + Sim.bonusQualite(Sim.etat().genre) / 2)));
-    p.inventory.released.unshift({ id: 'album_' + Date.now(), name: nom, theme: Sim.etat().genre, quality, weeksOld: 0, isAlbum: true, streams: 0 });
-    const fans = Math.floor(3000 * p.level * quality / 100 * getMultiplier('fans_multiplier'));
-    p.fans += fans;
-    p.buzz += 40;
-    Sim.noter(`Album : ${nom}`);
-    addNews(`${L4('Nouvel album', 'New album', 'Novo álbum', 'Neues Album')} : « ${nom} »`, 'success');
-    showEventModal('💽 ' + nom, '', [{ val: '★'.repeat(Math.max(1, Math.round(quality / 20))) }, { val: `⭐ +${fans.toLocaleString()}` }, { val: '🔥 +40' }], 'disc');
-    triggerConfetti();
-    Sim.verifierCarriere();
-    updateUI();
-    sauver();
-}
 
 function repairItem(id, prix) {
     const p = game.player, objet = activeShopItems().find(i => i.id === id), etat = (p.itemConditions || {})[id] ?? 100;
@@ -405,9 +384,6 @@ function checkContracts() {
     const p = game.player;
     p.sponsors = p.sponsors || [];
     p.declinedContracts = p.declinedContracts || [];
-    const libre = c => !p.declinedContracts.includes(c.id);
-    const label = !p.label && window.LABELS.filter(l => p.streams >= l.reqStreams && p.level >= l.reqLevel && libre(l)).pop();
-    if (label) return offerContract(label, 'label');
     Sponsors.matin();
 }
 
@@ -466,11 +442,12 @@ function processNextWeek(force, dormi) {
 
     // Écoutes
     let ecoutes = 0, revenu = 0;
+    const portee = { monde: 1.2, star: 1.35 }[Carriere.service()] || 1; // le réseau de ton label
     const charisme = PERKS_TREE.charisme.levels[p.skills.charisme] || 1;
     // Le public n'écoute pas tout : ton meilleur titre compte plein, les suivants de moins en moins
-    const classement = p.inventory.released.map(s => s.quality * (s.isAlbum ? 7 : 1) * (s.isClassic ? .8 : Math.max(.1, 1 - (s.weeksOld || 0) * (s.isAlbum ? .02 : .05)))).sort((a, b) => b - a);
+    const classement = p.inventory.released.map(s => s.quality * (s.isAlbum ? s.co || 7 : 1) * (s.isClassic ? .8 : Math.max(.1, 1 - (s.weeksOld || 0) * (s.isAlbum ? .02 : .05)))).sort((a, b) => b - a);
     p.inventory.released.forEach(son => {
-        const force = son.quality * (son.isAlbum ? 7 : 1) * (son.isClassic ? .8 : Math.max(.1, 1 - (son.weeksOld || 0) * (son.isAlbum ? .02 : .05)));
+        const force = son.quality * (son.isAlbum ? son.co || 7 : 1) * (son.isClassic ? .8 : Math.max(.1, 1 - (son.weeksOld || 0) * (son.isAlbum ? .02 : .05)));
         const place = 1 / (1 + classement.indexOf(force) * .35);
         son.weeksOld = (son.weeksOld || 0) + .35;
         son.platformStreams = son.platformStreams || {};
@@ -479,7 +456,7 @@ function processNextWeek(force, dormi) {
             addNews(`« ${son.name} » ${L4('devient un classique.', 'becomes a classic.', 'vira um clássico.', 'wird ein Klassiker.')}`, 'success');
         }
         const elan = son.isClassic ? .8 : Math.max(.1, 1 - son.weeksOld * (son.isAlbum ? .02 : .05));
-        const volume = (p.buzz * 500 + p.fans * .5) * (1 + Math.min(12, p.level) * .15) * charisme * son.quality / 100 * elan * (son.isAlbum ? 7 : 1) * place * Sim.multiStreams(son) * REGLAGES_TEMPS.ecoutes;
+        const volume = (p.buzz * 500 + p.fans * .5) * (1 + Math.min(12, p.level) * .15) * charisme * son.quality / 100 * elan * (son.isAlbum ? son.co || 7 : 1) * place * portee * Sim.multiStreams(son) * Ensemble.echo(son) * REGLAGES_TEMPS.ecoutes;
         Object.entries(PLATFORMS).forEach(([k, pf]) => {
             const n = Math.floor(volume * pf.weight * (.8 + Math.random() * .4));
             son.platformStreams[k] = (son.platformStreams[k] || 0) + n;
@@ -502,10 +479,10 @@ function processNextWeek(force, dormi) {
     p.royalties = 0;
     p.revenuJour = p.dernierRevenu = revenu;
     p.cash += paie;
-    p.streams += ecoutes;
+    p.streams += ecoutes; p.ecoutesJour = ecoutes;
     p.fans += Math.floor(ecoutes * REGLAGES_TEMPS.fansParEcoute * getMultiplier('fans_multiplier') * 3e6 / (3e6 + p.fans)); // plus on est connu, plus chaque nouveau fan se mérite
     game.stats.totalEarnings += revenu + marques;
-    if (ecoutes) addNews(`+${ecoutes.toLocaleString()} streams`, 'success');
+    if (ecoutes) addNews(`+${ecoutes.toLocaleString()} ${L4('écoutes', 'streams', 'streams', 'Streams')}`, 'success');
 
     // Usure du matériel
     p.itemConditions = p.itemConditions || {};
@@ -516,6 +493,8 @@ function processNextWeek(force, dormi) {
 
     // Vie : besoins, loyer, énergie, anniversaire, étapes de carrière
     Sim.finDeTour(nouveauMois, dormi);
+    Carriere.matin();
+    Medias.matin();
     if (p.buzz > 8) p.buzz = Math.floor(p.buzz * .85); // on parle un peu moins de toi chaque matin
 
     if (Math.random() < .55 && !evenementDeVie()) evenementHasard();

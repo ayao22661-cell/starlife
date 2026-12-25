@@ -1,20 +1,13 @@
 /**
  * STARLIFE — Boutique : pièces, publicités, exclusivités
  *
- * MODE DÉMO : aucune vraie publicité, aucun vrai paiement. Les pièces sont offertes pour essayer.
- *
- * Pour passer en vrai, remplace les deux fonctions ci-dessous et mets  demo: false :
- *   pub()        → lance une vidéo récompensée de ta régie, rend true si elle a été vue jusqu'au bout.
- *   payer(pack)  → lance ton service de paiement, rend true UNIQUEMENT quand ton serveur a confirmé le paiement.
- * La partie est gardée dans le téléphone du joueur : pour de vrais achats, garde le solde de pièces sur ton serveur.
+ * Dans un navigateur : MODE DÉMO, aucune vraie publicité, aucun vrai paiement.
+ * Dans l'appli Android : vraies vidéos (AdMob) et vrais achats (Google Play), voir monetisation.js.
  */
 window.BOUTIQUE = {
-    demo: true,
-    pub: null,
-    payer: null,
-    // pièces, prix affiché
-    packs: [[100, '0,99 €'], [550, '4,99 €'], [1200, '9,99 €']],
-    pubsParJour: 6
+    demo: !window.AndroidBridge,
+    packs: [100, 550, 1200, 2600],
+    pubsParJour: 12
 };
 
 (function () {
@@ -47,20 +40,22 @@ window.BOUTIQUE = {
         if (enPub || s.pubs.n >= C.pubsParJour) return;
         enPub = true;
         let vue = false;
-        try { vue = await (C.demo ? pubDemo() : C.pub ? C.pub() : Promise.resolve(false)); } catch (e) { console.warn('[Boutique] pub', e.message); }
+        try { vue = await Monet.regarder(); } catch (e) { console.warn('[Boutique] pub', e.message); }
         enPub = false;
         if (vue !== true) return;
         s.pubs.n++; recompense();
     }
 
-    const ONGLETS = [['bonus', '🎬'], ['exclu', '👑'], ['pieces', '🪙']];
+    const ONGLETS = [['vitrine', '🔥'], ['offres', '💎'], ['bonus', '🎬'], ['exclu', '👑'], ['pieces', '🪙']];
     const tete = o => `<div class="puces">${ONGLETS.map(x => `<button class="${x[0] === o ? 'is-on' : ''}" onclick="Boutique.ouvrir('${x[0]}')">${x[1]}</button>`).join('')}<span>🪙 ${Sim.etat().pieces}</span></div>`;
     const PUBS_EXCLU = n => Math.ceil(n / 40); // publicités à voir pour débloquer sans payer
 
     function ouvrir(o = 'bonus') {
         const s = etat(), J = p(), W = game.world, reste = C.pubsParJour - s.pubs.n, pub = (img, ic, nom, note, fn, plein) => ({ img: img && Monde.ap(img), ic, nom, note, v: plein ? '✓' : reste > 0 ? '🎬' : L('Demain', 'Tomorrow', 'Amanhã', 'Morgen'), off: plein || reste <= 0, fn: () => voirPub(() => { fn(); ouvrir('bonus'); }) });
         const titre = C.demo ? L('Boutique (démo)', 'Shop (demo)', 'Loja (demo)', 'Shop (Demo)') : L('Boutique', 'Shop', 'Loja', 'Shop');
-        if (o === 'bonus') {
+        if (o === 'vitrine') Catalogue.vitrine(tete(o));
+        else if (o === 'offres') Monde.feuille('💎', titre, Monet.offres(), tete(o));
+        else if (o === 'bonus') {
             const argent = 15000 * Math.max(1, J.level * J.level);
             Monde.feuille('🎁', titre, [
                 { ic: '🎁', nom: L('Cadeau du jour', 'Daily gift', 'Presente do dia', 'Tagesgeschenk'), note: '🪙', on: Temps.cadeauPret(), v: Temps.cadeauPret() ? L('Gratuit', 'Free', 'Grátis', 'Gratis') : L('Demain', 'Tomorrow', 'Amanhã', 'Morgen'), fn: Temps.calendrier },
@@ -68,27 +63,35 @@ window.BOUTIQUE = {
                 pub('', '🌈', L('Belle humeur', 'Good vibes', 'Alto astral', 'Gute Laune'), '😊 +25', () => { ['moral', 'social', 'inspi', 'forme'].forEach(k => { s.besoins[k] = Math.min(100, s.besoins[k] + 25); }); fini('😊 +25'); }),
                 pub('', '🪙', L('Pièces', 'Coins', 'Moedas', 'Münzen'), '🪙 +8', () => { donner(8); fini('🪙 +8'); }),
                 pub('', '💰', L('Coup de pouce', 'Boost', 'Ajuda', 'Starthilfe'), `+${Monde.prix(argent)}`, () => { J.cash += convertPrice(argent); fini(`💰 +${Monde.prix(argent)}`); }),
-                { ic: '🔋', nom: L('Pleine forme', 'Full energy', 'Energia total', 'Volle Energie'), note: `⚡ ${J.energyMax}`, v: '🪙 15', off: s.pieces < 15 || J.energy >= J.energyMax, aide: s.pieces < 15 ? () => ouvrir('pieces') : null, fn: () => { s.pieces -= 15; J.energy = J.energyMax; fini(`⚡ ${J.energyMax}`); ouvrir('bonus'); } }
+                { ic: '🔋', nom: L('Pleine forme', 'Full energy', 'Energia total', 'Volle Energie'), note: `⚡ ${J.energyMax}`, v: '🪙 15', off: s.pieces < 15 || J.energy >= J.energyMax, aide: s.pieces < 15 ? () => ouvrir('pieces') : null, fn: () => { s.pieces -= 15; J.energy = J.energyMax; fini(`⚡ ${J.energyMax}`); ouvrir('bonus'); } },
+                Monet.campagne(() => ouvrir('bonus')), Monet.changer(() => ouvrir('bonus'))
             ], tete(o) + `<p class="aide">🎬 ${reste} / ${C.pubsParJour} ${L('aujourd’hui', 'today', 'hoje', 'heute')}</p>`);
         } else if (o === 'exclu') {
-            const objets = Sim.donnees.OBJETS.filter(x => x[4]).map(x => ({ id: x[0], img: Monde.ap(x[0]), nom: L(...x[3]), n: x[4], a: s.objets.includes(x[0]), prendre: () => { s.objets.push(x[0]); if (x[2] === 'voiture') s.voiture = x[0]; Sim.noter(`👑 ${L(...x[3])}`); } }));
-            Monde.feuille('👑', titre, objets.map(x => {
-                const vues = s.pubsPour[x.id] || 0, but = PUBS_EXCLU(x.n);
-                return { img: x.img, nom: x.nom, note: x.a ? '' : `🎬 ${vues}/${but}`, on: x.a, v: x.a ? '✓' : `🪙 ${x.n}`, off: x.a, fn: () => Monde.roue(null, [
-                    { ic: '🪙', nom: L('Débloquer', 'Unlock', 'Liberar', 'Freischalten'), c: `🪙 ${x.n}`, fn: () => { if (s.pieces < x.n) return ouvrir('pieces'); s.pieces -= x.n; x.prendre(); triggerConfetti(); fini(`👑 ${x.nom}`); ouvrir('exclu'); } },
-                    { ic: '🎬', nom: L('Regarder', 'Watch', 'Assistir', 'Ansehen'), c: `${vues}/${but}`, off: reste <= 0, fn: () => voirPub(() => { s.pubsPour[x.id] = vues + 1; if (vues + 1 >= but) { x.prendre(); triggerConfetti(); fini(`👑 ${x.nom}`); } else fini(`🎬 ${vues + 1}/${but}`); ouvrir('exclu'); }) },
-                    { ic: '↩️', nom: L('Retour', 'Back', 'Voltar', 'Zurück'), fn: () => ouvrir('exclu') }
-                ]) };
-            }), tete(o));
+            Monde.feuille('👑', titre, Catalogue.rayons(), tete(o));
         } else {
-            Monde.feuille('🪙', titre, C.packs.map(([n, e], i) => ({ ic: ['🪙', '💰', '👑'][i], nom: `🪙 ${n}`, v: C.demo ? L('Démo : offert', 'Demo: free', 'Demo: grátis', 'Demo: gratis') : e, note: C.demo ? e : '', fn: async () => {
-                let ok = C.demo;
-                if (!C.demo) { try { ok = C.payer ? await C.payer({ pieces: n, prix: e }) : false; } catch (x) { console.warn('[Boutique] paiement', x.message); ok = false; } }
-                if (ok !== true) return;
-                donner(n); fini(`🪙 +${n}`); ouvrir('pieces');
-            } })), tete(o) + `<p class="aide">${L('Tu en gagnes aussi en jouant : +20 à chaque étape de carrière.', 'You also earn them by playing: +20 at each career stage.', 'Você também ganha jogando: +20 a cada etapa.', 'Du verdienst sie auch im Spiel: +20 pro Karrierestufe.')}</p>`);
+            Monde.feuille('🪙', titre, C.packs.map((n, i) => ({ ic: ['🪙', '💰', '👑', '💎'][i], nom: `🪙 ${n}`, v: C.demo ? L('Démo : offert', 'Demo: free', 'Demo: grátis', 'Demo: gratis') : Monet.prix('pieces_' + n), fn: () => { Monet.acheter('pieces_' + n); if (C.demo) ouvrir('pieces'); } })), tete(o) + `<p class="aide">${L('Tu en gagnes aussi en jouant : +20 à chaque étape de carrière.', 'You also earn them by playing: +20 at each career stage.', 'Você também ganha jogando: +20 a cada etapa.', 'Du verdienst sie auch im Spiel: +20 pro Karrierestufe.')}</p>`);
         }
     }
 
-    window.Boutique = { ouvrir };
+    // Ce que coûte un article : en pièces, et combien de vidéos il reste à voir
+    const tarif = (id, n) => `🎬 ${Math.max(1, PUBS_EXCLU(n) - (etat().pubsPour[id] || 0))} · 🪙 ${n}`;
+    const reste = () => { const s = etat(); return C.pubsParJour - s.pubs.n; };
+    // Débloquer une exclusivité : en pièces, ou en regardant des vidéos
+    function payer(id, n, pris, retour) {
+        const s = etat(), vues = s.pubsPour[id] || 0, but = PUBS_EXCLU(n), reste = C.pubsParJour - s.pubs.n;
+        // Dans le téléphone, le choix s'affiche sur son écran
+        const hote = Telephone.ouvert() ? document.getElementById('tel') : document.querySelector('.payable:not(.hidden)');
+        if (hote) {
+            document.querySelectorAll('.ap-payer').forEach(e => e.remove()); const z = document.createElement('div'); z.className = 'ap-payer';
+            z.innerHTML = `<div><button data-k="p"><i>🪙</i><b>${L('Débloquer', 'Unlock', 'Liberar', 'Freischalten')}</b>${n}</button><button data-k="v" ${reste <= 0 ? 'disabled' : ''}><i>🎬</i><b>${L('Regarder', 'Watch', 'Assistir', 'Ansehen')}</b>${vues}/${but}</button><button data-k="r"><i>↩️</i><b>${L('Retour', 'Back', 'Voltar', 'Zurück')}</b></button></div>`;
+            z.onclick = e => { const b = e.target.closest('button'), k = b ? b.dataset.k : 'r'; z.remove(); if (k === 'p') { if (s.pieces < n) return Telephone.fermer(), ouvrir('pieces'); s.pieces -= n; pris(); } else if (k === 'v') voirPub(() => { s.pubsPour[id] = vues + 1; if (vues + 1 >= but) return pris(); fini(`🎬 ${vues + 1}/${but}`); if (retour) retour(); }); };
+            return hote.append(z);
+        }
+        Monde.roue(null, [
+            { ic: '🪙', nom: L('Débloquer', 'Unlock', 'Liberar', 'Freischalten'), c: `🪙 ${n}`, fn: () => { if (s.pieces < n) return ouvrir('pieces'); s.pieces -= n; pris(); } },
+            { ic: '🎬', nom: L('Regarder', 'Watch', 'Assistir', 'Ansehen'), c: `${vues}/${but}`, off: reste <= 0, fn: () => voirPub(() => { s.pubsPour[id] = vues + 1; if (vues + 1 >= but) return pris(); fini(`🎬 ${vues + 1}/${but}`); if (retour) retour(); }) },
+            { ic: '↩️', nom: L('Retour', 'Back', 'Voltar', 'Zurück'), fn: () => retour && retour() }
+        ]);
+    }
+    window.Boutique = { ouvrir, pubDemo, payer, tarif, reste, video: voirPub };
 })();

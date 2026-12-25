@@ -64,7 +64,7 @@ const uiStr = (k, d) => (window.UI_STRINGS && window.UI_STRINGS[k]) || d || '';
 window.convertPrice = n => Math.floor(n * ((window.CURRENCY && window.CURRENCY.rate) || 1));
 const activeShopItems = () => window.SHOP_ITEMS || [];
 const remise = () => PERKS_TREE.biz.levels[game.player.skills.biz];
-const remiseSalle = () => 1 - (1 - remise()) * .3; // les grandes salles se négocient moins
+const remiseSalle = () => (1 - (1 - remise()) * .3) * (Carriere.service() === 'scene' ? .75 : 1); // les grandes salles se négocient moins
 const icone = n => `assets/icons/${n}.png`;
 const EVENT_ICONS = Object.fromEntries(Object.entries({ bell: 'communication', star: 'diamant', fire: 'flamme-de-feu', disc: 'son', gift: 'ticket', alert: 'alerte' }).map(([k, v]) => [k, `<img src="${icone(v)}" alt="">`]));
 
@@ -76,17 +76,16 @@ function choisirPays() {
     const carte = p => {
         let reprise = null;
         try { reprise = JSON.parse(localStorage.getItem('buzzkingSim_' + p.id)); } catch (e) { /* sauvegarde illisible : nouvelle partie */ }
-        const T = a => a[Math.max(0, ['fr', 'en', 'pt', 'de'].indexOf(p.lang))];
-        return `<button class="pays" style="--c:${p.color}" onclick="lancerPays('${p.id}')"><i>${p.id.toUpperCase()}</i><b>${p.name}</b><small>${p.genres.slice(0, 3).map(g => g[1]).join(', ')}</small>${reprise && reprise.sim ? `<em>${T(['Reprendre', 'Resume', 'Retomar', 'Fortsetzen'])} : ${proteger(reprise.player.name)}</em>` : ''}</button>`;
+        return `<button class="pays" style="--c:${p.color}" onclick="lancerPays('${p.id}')"><i>${p.id.toUpperCase()}</i><b>${p.name}</b><small>${p.genres.slice(0, 3).map(g => g[1]).join(', ')}</small>${reprise && reprise.sim ? `<em>${window.T(['Reprendre', 'Resume', 'Retomar', 'Fortsetzen'])} : ${proteger(reprise.player.name)}</em>` : ''}</button>`;
     };
-    $id('pays-liste').innerHTML = `<h3>Afrique, Amériques, Europe</h3><div>${window.PAYS.filter(p => !ASIE.includes(p.id)).map(carte).join('')}</div><h3>Asie</h3><div>${window.PAYS.filter(p => ASIE.includes(p.id)).map(carte).join('')}</div>`;
+    $id('pays-liste').innerHTML = `<button class="btn second" onclick="Langues.ecran().then(choisirPays)">🗣️ ${Langues.LISTE.find(l => l[0] === window.LANG)[1]}</button>${PaysDuMonde.accueil()}<h3>${window.T(['Afrique, Amériques, Europe', 'Africa, Americas, Europe', 'África, Américas, Europa', 'Afrika, Amerika, Europa'])}</h3><div>${window.PAYS.filter(p => !ASIE.includes(p.id)).map(carte).join('')}</div><h3>${window.T(['Asie', 'Asia', 'Ásia', 'Asien'])}</h3><div>${window.PAYS.filter(p => ASIE.includes(p.id)).map(carte).join('')}</div>`;
     $id('pays-ecran').classList.remove('hidden');
 }
 
 function lancerPays(id) {
     const d = window.construirePack(id);
     Object.assign(window, { CURRENCY: d.CURRENCY, AVATARS: d.AVATARS, SPONSORS: d.SPONSORS, LABELS: d.LABELS, CLASH_TARGETS: d.CLASH_TARGETS, CONCERT_VENUES: d.CONCERT_VENUES, BEATS_POOL: d.BEATS_POOL, ACTIONS_POOL: d.ACTIONS, SHOP_ITEMS: d.SHOP_ITEMS, RANDOM_EVENTS: d.RANDOM_EVENTS, LYRICS_DATA: d.LYRICS_DATA });
-    window.UI_STRINGS = Object.assign({ months: MOIS[window.LANG] }, d.UI);
+    window.UI_STRINGS = Object.assign({ months: MOIS[window.LANG] || MOIS.en.map((m, i) => new Date(2026, i, 1).toLocaleDateString(window.LANG, { month: 'short' })) }, d.UI);
     Object.keys(UI_PLUS).forEach(k => { window.UI_STRINGS[k] = window.T(UI_PLUS[k]); });
     window.ACTIVE_SAVE_KEY = 'buzzkingSim_' + id;
     localStorage.setItem('buzzkingSim_pays', id);
@@ -100,7 +99,9 @@ function lancerPays(id) {
     init();
 }
 
-function demarrer() {
+async function demarrer() {
+    if (Langues.choisie()) await Langues.appliquer(Langues.choisie());
+    else { $id('loading-screen').style.display = 'none'; await Langues.ecran(); }
     const dernier = localStorage.getItem('buzzkingSim_pays');
     if (window.PAYS.some(p => p.id === dernier)) lancerPays(dernier);
     else { $id('loading-screen').style.display = 'none'; choisirPays(); }
@@ -130,7 +131,7 @@ function accueil() { closeAllMenus(); Monde.fermer(); }
 // ─────────────────────────────────────────────
 // STUDIO
 // ─────────────────────────────────────────────
-const prixInstru = b => Math.floor(convertPrice(b.price) * remise());
+const prixInstru = b => Math.floor(convertPrice(b.price) * remise() * (Carriere.service() === 'studio' ? .6 : 1));
 function startRecording(i, theme) {
     const p = game.player, beat = window.BEATS_POOL[i], price = prixInstru(beat);
     if (Temps.voix()) return Guide.manque('voix');
@@ -140,7 +141,8 @@ function startRecording(i, theme) {
     ouvrirCouplet(theme);
 }
 function ouvrirCouplet(theme) {
-    const d = window.LYRICS_DATA[theme], tirer = q => { const l = d.choices.filter(c => c.quality === q); return l[Math.floor(Math.random() * l.length)]; };
+    // Un style inventé emprunte les paroles d'un style de la même famille
+    const d = window.LYRICS_DATA[theme] || window.LYRICS_DATA[Carriere.miens().find(g => window.LYRICS_DATA[g] && Sim.donnees.famille(g) === Sim.donnees.famille(theme))] || Object.values(window.LYRICS_DATA)[0], tirer = q => { const l = d.choices.filter(c => c.quality === q); return l[Math.floor(Math.random() * l.length)]; };
     const choix = [tirer('banger'), tirer('average'), tirer('flop')].sort(() => Math.random() - .5);
     const impro = pendingSongData.isImpro, champ = $id('titre-son');
     champ.parentElement.classList.toggle('hidden', !!impro);
@@ -170,12 +172,13 @@ function releaseSong(id) {
     if (!Distrib.reste()) return Distrib.choisir();
     Distrib.sorti();
     const [son] = p.inventory.songs.splice(i, 1);
-    p.inventory.released.unshift(son);
+    p.inventory.released.unshift(son); Carriere.sonSorti(son); Ensemble.annoncer(son);
     const fans = 10 + Math.floor(son.quality / 100 * p.buzz * 5);
     p.fans += fans;
     p.buzz += Math.floor(son.quality / 20);
     addXP(50);
     addNews(`« ${son.name} » ${L4('est en ligne.', 'is out.', 'está no ar.', 'ist online.')}`, 'success');
+    Buzz.presse('son', son.name);
     Stage3D.hype();
     Monde.flotte(Stage3D.moi(), `💿 ⭐+${fans}`);
     triggerConfetti();
@@ -191,8 +194,8 @@ const MAX_CONCERTS = 2; // par semaine de sept jours (voir aussi temps.js)
 // joue : le résultat du rythme sur scène ; absent, on monte d'abord sur scène
 function bookConcert(id, joue) {
     const p = game.player, v = window.CONCERT_VENUES.find(x => x.id === id), cout = Math.floor(convertPrice(v.cost) * remiseSalle());
-    if (Temps.dejaFait('concert')) return Guide.manque('demain');
-    if (p.concertsThisYear >= MAX_CONCERTS) return Guide.manque('dates');
+    if (Temps.dejaFait('concert')) return Monet.depannage('date') || Guide.manque('demain');
+    if (p.concertsThisYear >= MAX_CONCERTS) return Monet.depannage('date') || Guide.manque('dates');
     if (p.energy < 80) return notify('⚡ 80');
     if (p.cash < cout || p.fans < v.reqFans || p.level < v.reqLevel || p.inventory.released.length < v.reqSongs) return;
     const rempli = joue ? joue.rempli : Math.min(1, p.fans / v.reqFans * (.5 + p.buzz / 200 + Sim.etat().talents.scene / 400) * (.7 + Math.random() * .5));
@@ -218,10 +221,10 @@ function bookConcert(id, joue) {
     game.stats.concertsDone++;
     game.stats.totalEarnings += recette;
     addXP(Math.floor(v.rewardXP * xp * .5));
-    Sim.apresConcert();
+    Sim.apresConcert(); Buzz.presse('concert', Math.floor(v.capacity * rempli).toLocaleString());
     Sim.noter(`${v.name}, ${pc} %`);
     addNews(`${v.name} : ${titre.toLowerCase()}`, buzz > 0 ? 'success' : 'info');
-    const bilan = () => { showEventModal(`${titre} · ${pc} %`, '', [{ val: '💰 +' + enMonnaie(recette) }, { val: `${elan >= 0 ? '🔥 +' : '−'}${Math.abs(elan)}` }, { val: `⭐ +${nouveaux}` }], elan > 0 ? 'fire' : 'alert'); if (elan > 0) triggerConfetti(); };
+    const bilan = () => { showEventModal(`${titre} · ${pc} %`, '', [{ val: '💰 +' + enMonnaie(recette) }, { val: `${elan >= 0 ? '🔥 +' : '−'}${Math.abs(elan)}` }, { val: `⭐ +${nouveaux}` }], elan > 0 ? 'fire' : 'alert'); if (elan > 0) { triggerConfetti(); ouvrirModale(() => { Monet.concert(recette); fermerModale(); }); } };
     if (Stage3D.canPlay()) {
         cinema = true;
         Stage3D.playWeek({ label: '🎤', title: v.name, ic: '👥', fans: Math.floor(v.capacity * rempli), cash: recette, currency: symbole(), gens: foule, public: salle }).then(() => { cinema = false; bilan(); avancerModales(); });
@@ -237,7 +240,7 @@ function buyItem(id) {
     p.cash -= prix;
     p.inventory.items.push(id);
     p.itemConditions[id] = 100;
-    if (o.type === 'energy_max') { p.energyMax += o.boost; p.energy += o.boost; }
+    if (o.type === 'energy_max') p.energy = p.energyMax;
     notify(o.name + ' ✓', 'success');
     updateUI();
     sauver();
@@ -292,7 +295,7 @@ function showShareCard(titre) {
         x.textAlign = 'center'; x.fillStyle = '#FFB81C'; x.font = '600 76px Fredoka, sans-serif'; x.fillText(titre, 540, 120, 980);
         x.fillStyle = '#fff'; x.font = '600 100px Fredoka, sans-serif'; x.fillText(p.name, 540, 1110, 980);
         x.font = '500 46px Figtree, sans-serif'; x.fillText(`${Sim.nomEtape()} · ${Sim.nomGenre(Sim.etat().genre)} · ${window.PAYS_ACTIF.name}`, 540, 1185, 980);
-        x.fillText(`${nbCourt(p.fans)} fans · ${nbCourt(p.streams)} streams`, 540, 1250, 980);
+        x.fillText(`${nbCourt(p.fans)} ${L4('fans', 'fans', 'fãs', 'Fans')} · ${nbCourt(p.streams)} ${L4('écoutes', 'streams', 'streams', 'Streams')}`, 540, 1250, 980);
         x.font = '600 34px Fredoka, sans-serif'; x.fillText('STARLIFE', 540, 1315);
     };
     img.onload = () => dessiner(true);
@@ -302,6 +305,8 @@ function showShareCard(titre) {
 function showShareCardMenu() { ouvrirModale(() => showShareCard(Sim.nomEtape())); }
 function telechargerCarte() {
     try {
+        // Appli Android : menu de partage du téléphone (WhatsApp, galerie…)
+        if (window.AndroidBridge) return AndroidBridge.shareImage($id('share-canvas').toDataURL('image/jpeg', .9).split(',')[1], `STARLIFE ⭐ ${game.player.name}\nhttps://play.google.com/store/apps/details?id=com.kwenistudio.starlife`);
         const a = document.createElement('a');
         a.href = $id('share-canvas').toDataURL('image/png');
         a.download = 'starlife.png';

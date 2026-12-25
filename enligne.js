@@ -1,0 +1,147 @@
+/**
+ * STARLIFE — Les vrais joueurs
+ * Chaque joueur devient un artiste comme les autres : on le voit dans les charts, dans Vibz, en battle et en feat.
+ * Rien n'est en direct : une petite visite au serveur de temps en temps, et le jeu marche toujours sans réseau.
+ * Aucune donnée personnelle : un nom de scène fait de deux mots du jeu, des codes de couleurs, des nombres. Jamais la photo.
+ * Le serveur est dans le dossier « serveur » du projet.
+ */
+window.REGLAGES_ENLIGNE = {
+    serveur: 'https://starlife.kwenistudio.workers.dev',        // l'adresse du serveur ; vide = tout ceci reste invisible
+    heures: 4,          // une visite automatique au plus toutes les 4 heures
+    minutes: 20,        // attente entre deux visites demandées à la main
+    vibz: .45,          // part des publications écrites par de vrais joueurs
+    envois: 6           // messages par visite
+};
+
+(function () {
+    'use strict';
+    const R = window.REGLAGES_ENLIGNE, L = (...a) => window.T(a), $ = id => document.getElementById(id), S = () => Sim.etat(), p = () => game.player, X = window.Telephone, N = window.Reseau, A = window.Artistes, G = window.Regions, au = l => l[Math.floor(Math.random() * l.length)], borne = (x, a, b) => Math.max(a, Math.min(b, x));
+    // Pour les essais, sur l'ordinateur seulement : ?serveur=8790
+    const essai = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]serveur=(\d+)/.exec(location.search), URL_ = essai ? `http://localhost:${essai[1]}` : R.serveur;
+    const M1 = 'Nova,Luna,Zuri,Kito,Mila,Rio,Aya,Neo,Lila,Sol,Yuna,Tito,Maya,Enzo,Nia,Kai,Zoé,Milo,Inaya,Leo,Suki,Bao,Amara,Theo,Lina,Noa,Kenzo,Jade,Malik,Iris,Oumy,Hugo,Selma,Ravi,Dina,Yan,Awa,Nino,Kira,Omar,Lola,Tao,Zina,Max,Emi,Sami,Rosa,Ife'.split(',');
+    const M2 = 'Soleil,Comète,Velvet,Tempo,Mango,Galaxie,Tonnerre,Corail,Cactus,Neon,Safran,Vinyle,Papaya,Lagune,Confetti,Jazz,Turbo,Cannelle,Bolero,Orbit,Cobalt,Samba,Praline,Zenith,Tornado,Melody,Kiwi,Aurora,Panda,Echo,Baobab,Lotus,Disco,Citron,Phoenix,Tango,Pixel,Topaze,Mambo,Everest,Caramel,Polka,Jungle,Saturne,Origami,Fiesta,Koala,Cosmos'.split(',');
+    // Ce qu'on peut dire à tout le monde : des phrases toutes prêtes, donc toujours gentilles
+    const DITS = [
+        ['studio', ['Nouveau son en préparation, tenez-vous prêts !', 'New song in the works, get ready!', 'Música nova a caminho, preparem-se!', 'Neuer Song in Arbeit, macht euch bereit!']], ['scene', ['Merci au public de ce soir, vous étiez fous !', 'Thank you to tonight’s crowd, you were wild!', 'Obrigado ao público de hoje, vocês arrasaram!', 'Danke ans Publikum heute, ihr wart der Wahnsinn!']],
+        ['repas', ['Je mange, puis je deviens une légende', 'First I eat, then I become a legend', 'Primeiro eu como, depois viro lenda', 'Erst essen, dann Legende werden']], ['mode', ['Nouveau look ! Vous validez ?', 'New look! Do you approve?', 'Visual novo! Aprovam?', 'Neuer Look! Gefällt er euch?']],
+        ['danse', ['Qui danse avec moi ?', 'Who’s dancing with me?', 'Quem dança comigo?', 'Wer tanzt mit mir?']], ['studio', ['Je cherche quelqu’un pour un feat !', 'Looking for someone for a duet!', 'Procuro alguém para um feat!', 'Ich suche jemanden für ein Feature!']],
+        ['scene', ['Qui ose me défier en battle ?', 'Who dares to battle me?', 'Quem tem coragem de me desafiar?', 'Wer traut sich, gegen mich anzutreten?']], ['gym', ['Séance de sport terminée. Où sont mes jambes ?', 'Workout done. Where are my legs?', 'Treino feito. Cadê minhas pernas?', 'Training fertig. Wo sind meine Beine?']],
+        ['cafe', ['Un petit boulot aujourd’hui, le studio demain', 'Side job today, studio tomorrow', 'Bico hoje, estúdio amanhã', 'Heute Nebenjob, morgen Studio']], ['fete', ['Merci pour tout votre soutien ! 💛', 'Thank you for all your support! 💛', 'Obrigado por todo o apoio! 💛', 'Danke für eure Unterstützung! 💛']],
+        ['plage', ['Pause plage. Le tube attendra.', 'Beach break. The hit can wait.', 'Pausa na praia. O hit pode esperar.', 'Strandpause. Der Hit kann warten.']], ['studio', ['J’ai rêvé d’un refrain. Je l’ai oublié.', 'I dreamed of a chorus. I forgot it.', 'Sonhei com um refrão. Esqueci.', 'Ich habe einen Refrain geträumt. Vergessen.']],
+        ['mode', ['Maquillage terminé : 3 minutes. D’accord, 3 heures.', 'Make-up done: 3 minutes. Okay, 3 hours.', 'Maquiagem pronta: 3 minutos. Tá, 3 horas.', 'Make-up fertig: 3 Minuten. Okay, 3 Stunden.']], ['chien', ['Mon chien est mon premier fan', 'My dog is my number one fan', 'Meu cachorro é meu fã nº 1', 'Mein Hund ist mein größter Fan']],
+        ['scene', ['Objectif : le sommet des charts !', 'Goal: the top of the charts!', 'Meta: o topo das paradas!', 'Ziel: die Spitze der Charts!']], ['fete', ['Bonjour à tous les pays du monde !', 'Hello to every country in the world!', 'Oi para todos os países do mundo!', 'Hallo an alle Länder der Welt!']]
+    ];
+
+    // ───────── QUI SUIS-JE ─────────
+    const lire = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* plus de place : on garde l'ancien */ } };
+    const tire = (n, l) => { const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map(x => l[x % l.length]).join(''); }, nouveau = () => ({ id: tire(10, 'abcdefghijkmnpqrstuvwxyz23456789'), cle: tire(32, '0123456789abcdef'), n: [Math.floor(Math.random() * 48), Math.floor(Math.random() * 48)] });
+    let moi = lire('starlife_moi') || nouveau(), vue = lire('starlife_vue') || {}, occupe = false, defaut = '';
+    const E = () => S().enl = S().enl || { on: 0, env: [], vu: 0, t: 0, mot: -1, feats: [], faits: [], vus: [] }, dispo = () => !!URL_, actif = () => dispo() && !!game.sim && !!E().on;
+    const nomDe = x => `${M1[x.n[0] % 48]} ${M2[x.n[1] % 48]} #${x.i.slice(0, 4).toUpperCase()}`, monNom = () => nomDe({ n: moi.n, i: moi.id });
+
+    // ───────── UN JOUEUR DEVIENT UN ARTISTE ─────────
+    const COUL = /^#[0-9a-f]{6}$/i, prend = (o, k, ok) => { const v = o && o[k]; return typeof v === 'string' && ok(v) ? v : undefined; };
+    function spec(a) {
+        const x = a.vrai, k = x.k || {}, v = k.v || {}, t = k.t || {}, w = Visage.auHasard(x.s, a.gr % 5000, a.pays), O = Visage.OPTIONS;
+        ['peau', 'chev', 'iris', 'tissu'].forEach(q => { const c = prend(v, q, y => COUL.test(y)); if (c) w[q] = c; }); Object.keys(O).forEach(q => { const c = prend(v, q, y => O[q].includes(y)); if (c) w[q] = c; });
+        const f = {}; Object.entries(k.f || {}).forEach(([q, id]) => { if (/^[klpbex]$/.test(q) && (id === '' || Beaute.TOUS.some(y => y.id === id))) f[q] = id; }); delete w.fard; if (Object.keys(f).length) w.fard = Beaute.resoudre(f);
+        const ens = Modes.MONDE.find(y => y.id === t.ens), fem = x.s === 'f', m = prend(t, 'm', y => fem ? /^femme[1-6]$/.test(y) : /^homme[1-7]$/.test(y)) || (fem ? 'femme' : 'homme') + (1 + a.gr % 6), r = Object.assign({ m }, ens ? Modes.look(ens, x.s) : {}, { peau: w.peau, chev: w.chev, visage: w, sexe: x.s, h: fem ? 1.68 : 1.77 });
+        if (!r.haut || !ens) r.haut = prend(t, 'haut', y => COUL.test(y)) || '#1767B3'; ['bas', 'pied'].forEach(q => { const c = !ens && prend(t, q, y => COUL.test(y)); if (c) r[q] = c; });
+        r.porte = (Array.isArray(k.p) ? k.p : []).filter(id => Sim.donnees.OBJETS.some(o => o[0] === id && o[2] === 'look')).slice(0, 4); return r;
+    }
+    const juste = x => x && typeof x === 'object' && /^[a-z2-9]{10}$/.test(x.i) && Array.isArray(x.n) && x.n.every(Number.isFinite) && /^[a-z]{2}$/.test(x.c) && Number.isFinite(x.f) && x.i !== moi.id;
+    const Modele = G.LISTE[0].constructor, connus = () => S().enlC = S().enlC || {};
+    let poses = [], PAR_ID = {};
+    function poser(x, cache) {
+        if (!juste(x)) return null; const c = G.pays(x.c) || G.pays(x.c === 'gb' ? 'uk' : 'fr') || G.PAYS[0], n = nomDe(x); let a = G.PAR['r:' + n];
+        if (!a) { a = new Modele(n, 6, c, x.s === 'm' ? 'm' : 'f'); G.PAR[a.q] = a; } a.P = c; a.s = x.s === 'm' ? 'm' : 'f'; a.vrai = Object.assign({}, x, { s: a.s, f: borne(Math.floor(x.f), 0, 5e8), p: borne(x.p | 0, 1, 13), l: borne(x.l | 0, 1, 200) }); PAR_ID[x.i] = a;
+        if (!cache && !poses.includes(a)) { poses.push(a); G.LISTE.push(a); G.DU[c.id].push(a); } return a;
+    }
+    // On remplace d'un coup les joueurs de la dernière visite
+    function integrer() {
+        const vieux = new Set(poses); if (vieux.size) { [G.LISTE, ...G.PAYS.map(c => G.DU[c.id])].forEach(l => { let k = 0; for (const a of l) if (!vieux.has(a)) l[k++] = a; l.length = k; }); poses.forEach(a => delete G.PAR[a.q]); poses = []; }
+        PAR_ID = {}; if (actif()) { [...(vue.monde || []), ...(vue.pays || []), ...(vue.gens || [])].forEach(x => poser(x)); Object.values(connus()).forEach(x => poser(x, true)); } A.oublier();
+    }
+    // Ceux qu'on suit ou qui nous écrivent restent dans la partie
+    function retenir(a) { const c = connus(); c[a.vrai.i] = a.vrai; const l = Object.keys(c); if (l.length > 40) l.slice(0, l.length - 40).forEach(k => delete c[k]); }
+
+    // ───────── LA VISITE ─────────
+    const numero = t => { const l = Monde.titres(), i = l.indexOf(t); return i >= 0 ? i : [...String(t)].reduce((s, c) => s + c.charCodeAt(0), 0) % l.length; };
+    function ma() {
+        const s = S(), v = Object.assign({}, s.visage || window.visageDepart(s.profil)), t = Object.assign({}, Monde.base(), s.tenue), e = E(), look = { v: {}, f: Object.assign({}, v.fk), t: {}, p: (s.porte || []).slice(0, 4) };
+        ['peau', 'chev', 'iris', 'tissu', 'forme', 'yeux', 'sourcils', 'nez', 'bouche', 'cheveux', 'barbe', 'detail'].forEach(k => { if (typeof v[k] === 'string') look.v[k] = v[k]; }); ['ens', 'm', 'haut', 'bas', 'pied'].forEach(k => { if (typeof t[k] === 'string') look.t[k] = t[k]; });
+        const sons = (p().inventory.released || []).filter(x => x.streams > 0).sort((a, b) => b.streams - a.streams).slice(0, 3);
+        return { v: 1, id: moi.id, cle: moi.cle, n: moi.n, pays: window.PAYS_ACTIF.id, sexe: Monde.sexe(), fans: Math.round(p().fans), niv: p().level, force: borne(3 + Math.floor(p().level / 3) + Math.floor(s.talents.scene / 25), 1, 13), mot: e.mot, titres: sons.map(x => [numero(x.name), Math.round(x.streams)]), look, envois: e.env.slice(0, R.envois), vu: e.vu };
+    }
+    async function poster(b) { const c = new AbortController(), h = setTimeout(() => c.abort(), 12000); try { const r = await fetch(URL_, { method: 'POST', body: JSON.stringify(b), signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); return await r.json(); } finally { clearTimeout(h); } }
+    async function visiter(main) {
+        if (!actif() || occupe || navigator.onLine === false) { if (main) dire('📡'); return false; } const e = E(), d = Date.now() - e.t; if (d >= 0 && d < (main ? R.minutes * 6e4 : R.heures * 36e5) && !essai) { if (main) dire(`⏳ ${Math.ceil((R.minutes * 6e4 - d) / 6e4)} min`); return false; }
+        occupe = true; defaut = ''; const b = ma(), n = b.envois.length;
+        try {
+            const r = await poster(b); if (r.non === 'pris') { moi = nouveau(); ecrire('starlife_moi', moi); e.t = 0; return false; }
+            if (!r.ok) { if (r.attends) e.t = Date.now() - R.minutes * 6e4 + r.attends; defaut = '⏳'; return false; }
+            e.t = Date.now(); e.env.splice(0, n); vue = { t: r.t, n: r.n, monde: r.monde, pays: r.pays, gens: r.gens }; ecrire('starlife_vue', vue); integrer(); (r.courrier || []).forEach(recevoir); e.vu = r.t; sauver(); return true;
+        } catch (x) { defaut = '📡'; return false; } finally { occupe = false; if (X.ouvert() && X.ici && X.ici() === 'enligne') X.va('enligne'); }
+    }
+    const dire = t => notify(t === '📡' ? `📡 ${L('Pas de réseau. Tout le reste du jeu marche.', 'No network. The rest of the game still works.', 'Sem rede. O resto do jogo funciona.', 'Kein Netz. Der Rest des Spiels läuft.')}` : t);
+    // Un message part avec la prochaine visite
+    function envoyer(a, k, v = 1) { if (!actif() || !a || !a.vrai) return false; const e = E(), i = a.vrai.i; e.env = e.env.filter(x => !(x.a === i && x.k === k)); e.env.push({ a: i, k, v }); if (e.env.length > 18) e.env.shift(); retenir(a); sauver(); return true; }
+
+    // ───────── LE COURRIER ─────────
+    const TEXTES = {
+        c1: ['🔥', ['t’a battu en battle. Prends ta revanche !', 'beat you in a battle. Get your revenge!', 'venceu você na batalha. Peça revanche!', 'hat dich im Battle besiegt. Hol dir die Revanche!']], c0: ['🛡️', ['t’a défié, mais ton public t’a défendu !', 'challenged you, but your fans defended you!', 'desafiou você, mas seu público te defendeu!', 'hat dich herausgefordert, aber deine Fans haben dich verteidigt!']],
+        f: ['🎤', ['te propose un feat !', 'wants to record a duet with you!', 'quer gravar um feat com você!', 'möchte ein Feature mit dir!']], o: ['🤝', ['accepte ton feat !', 'accepted your duet!', 'aceitou seu feat!', 'nimmt dein Feature an!']], l: ['💛', ['te suit maintenant !', 'now follows you!', 'agora segue você!', 'folgt dir jetzt!']]
+    };
+    function recevoir(m) {
+        const a = m && poser(m.de, !PAR_ID[(m.de || {}).i]); if (!a) return; const e = E(), T_ = TEXTES[m.k === 'c' ? 'c' + (m.v ? 1 : 0) : m.k]; if (!T_) return; retenir(a);
+        const fans = Math.round(20 + Math.sqrt(p().fans) * 2); if (m.k === 'c') { if (!m.v) { p().fans += fans; p().buzz = Math.min(100, p().buzz + 4); } } else if (m.k === 'l') { p().fans += Math.round(fans / 2); const s = X.T().stars = X.T().stars || {}; s[a.q] = Object.assign({ l: 0 }, s[a.q], { f: 1 }); }
+        if (m.k === 'f') { if (!e.feats.includes(a.vrai.i)) e.feats.push(a.vrai.i); } if (m.k === 'o') { p().fans += fans * 2; p().buzz = Math.min(100, p().buzz + 8); if (!e.faits.includes(a.vrai.i)) e.faits.push(a.vrai.i); }
+        e.feats = e.feats.slice(-8); e.faits = e.faits.slice(-8); N.note(a.q, T_[0], T_[1]); addNews(`${T_[0]} ${a.n} ${L(...T_[1])}`, m.k === 'c' && m.v ? 'info' : 'success'); updateUI(); X.badge();
+    }
+    const qui = i => PAR_ID[i];
+    function accepter(i) { const e = E(), a = qui(i); e.feats = e.feats.filter(x => x !== i); if (!a) return X.va('enligne'); envoyer(a, 'o'); p().fans += Math.round(20 + Math.sqrt(p().fans) * 2); studio(a); }
+    function studio(a) { if (typeof a === 'string') { E().faits = E().faits.filter(x => x !== a); a = qui(a); } if (!a) return; if (!Ensemble.ajouter(a.q) && !Ensemble.invites().includes(a.q)) return notify(`🎤 Feat ${Ensemble.invites().length}/${REGLAGES_ENSEMBLE.feats}`); X.fermer(); notify(`🎤 ${proteger(a.n)} ${L('t’attend au studio', 'awaits you in the studio', 'te espera no estúdio', 'wartet im Studio')}`, 'success'); updateUI(); sauver(); Monde.aller('studio'); }
+    function refuser(i) { E().feats = E().feats.filter(x => x !== i); sauver(); X.va('enligne'); }
+    function proposer(q) { const a = A.fiche(q); if (!envoyer(a, 'f')) return; notify(`🎤 ${L('Proposition envoyée ! La réponse arrive quand cette personne joue.', 'Offer sent! The answer comes when they play.', 'Proposta enviada! A resposta chega quando a pessoa jogar.', 'Anfrage gesendet! Die Antwort kommt, wenn die Person spielt.')}`, 'success'); X.va('profil', q); }
+    // Sur la page d'un joueur
+    function bloc(a) { const Q = proteger(a.q), parti = E().env.some(x => x.a === a.vrai.i && x.k === 'f'); return `<button class="btn large" ${parti ? 'disabled' : `onclick="EnLigne.proposer('${Q}')"`}>🎤 ${L('Proposer un feat', 'Offer a duet', 'Propor um feat', 'Feature anfragen')} ${parti ? '✓' : ''}</button>`; }
+
+    // ───────── DANS LE JEU ─────────
+    // Quelques vrais joueurs de ta force parmi les adversaires
+    const adversaires = () => { if (!actif()) return []; const n = p().level, d = S().duels || {}; return poses.filter(a => Math.abs(a.vrai.l - n) < 12).sort((a, b) => Math.abs(a.vrai.l - n) - Math.abs(b.vrai.l - n) || a.gr - b.gr).slice(0, 6).map(a => ({ name: a.n, pays: a.P.id, base: a.vrai.p, req: 1, vrai: 1, d: d[a.n] || { v: 0, d: 0 }, power: a.vrai.p })); };
+    const clashFini = (t, gagne) => { const a = A.fiche('r:' + t.name); if (a && a.vrai) envoyer(a, 'c', gagne ? 1 : 0); };
+    const suivi = q => { const a = A.fiche(q); if (a && a.vrai) envoyer(a, 'l'); };
+    // Vibz : une partie du fil vient des vrais joueurs
+    const base = Flux.locale;
+    Flux.brancher({ lire(n) {
+        const l = base.lire(n); if (!actif()) return l; const e = E();
+        return l.map(x => { if (Math.random() > R.vibz) return x; const c = poses.filter(a => a.vrai.m >= 0 && a.vrai.m < DITS.length && !e.vus.includes(a.vrai.i + a.vrai.m)); if (!c.length) return x; const a = au(c), d = DITS[a.vrai.m]; e.vus = [...e.vus, a.vrai.i + a.vrai.m].slice(-150); return Object.assign({}, x, { qui: a.q, txt: d[1], pensee: undefined, sc: window.PLATEAUX[d[0]] ? d[0] : 'cafe', cible: Math.round(20 + Math.sqrt(a.vrai.f) * 8) }); });
+    } });
+
+    // ───────── L'ÉCRAN ─────────
+    function changerNom() { moi.n = [Math.floor(Math.random() * 48), Math.floor(Math.random() * 48)]; X.va('enligne'); }
+    async function rejoindre() { ecrire('starlife_moi', moi); E().on = 1; E().t = 0; X.va('enligne'); const ok = await visiter(true); if (ok) { triggerConfetti(); X.va('enligne'); } }
+    function dit(i) { E().mot = i; E().t = Math.min(E().t, Date.now() - R.minutes * 6e4); sauver(); X.va('enligne'); }
+    function partir() { Monde.feuille('🗑️', L('Quitter et effacer ma fiche ?', 'Leave and erase my profile?', 'Sair e apagar meu perfil?', 'Verlassen und mein Profil löschen?'), [{ ic: '🗑️', nom: L('Effacer', 'Erase', 'Apagar', 'Löschen'), fn: async () => { Monde.fermer(); try { const r = await poster({ v: 1, id: moi.id, cle: moi.cle, efface: 1 }); if (!r.ok) throw 0; } catch (e) { return dire('📡'); } delete S().enl; delete S().enlC; vue = {}; localStorage.removeItem('starlife_vue'); localStorage.removeItem('starlife_moi'); moi = nouveau(); integrer(); sauver(); notify('✓', 'success'); } }, { ic: '↩️', nom: L('Rester', 'Stay', 'Ficar', 'Bleiben'), on: true, fn: () => { Monde.fermer(); Telephone.ouvrir('enligne'); } }]); X.fermer(); }
+    const rangMoi = l => 1 + (l || []).filter(x => x.i !== moi.id && x.f > p().fans).length, ligne = (a, plus = '') => `<div><button class="t-qui" onclick="Telephone.va('profil','${proteger(a.q)}')">${X.tete(a.q)}<span><b>${proteger(a.n)}${N.badge(a.q)}</b><small>${a.pays.flag} ⭐ ${nbCourt(a.vrai.f)}</small></span></button>${plus || N.bouton(a.q)}</div>`;
+    X.ECRANS.enligne = () => {
+        const titre = `🌐 ${L('Vrais joueurs', 'Real players', 'Jogadores reais', 'Echte Spieler')}`; if (!dispo()) return X.va('accueil');
+        const carte = `<div class="bt-carte" style="background:#1767B3">${X.tete('moi')}<div><b>${proteger(monNom())}</b><span>${window.PAYS_ACTIF.flag} ⭐ ${nbCourt(p().fans)}</span></div></div>`;
+        if (!actif()) return X.ecran(titre, `${carte}<button class="btn large second" onclick="EnLigne.changerNom()">🎲 ${L('Un autre nom de scène', 'Another stage name', 'Outro nome artístico', 'Anderer Künstlername')}</button>
+            <div class="t-liste el-promesses">${[['🏆', L('Des joueurs du monde entier dans tes charts et dans Vibz', 'Players from all over the world in your charts and on Vibz', 'Jogadores do mundo todo nas suas paradas e no Vibz', 'Spieler aus aller Welt in deinen Charts und auf Vibz')], ['🎤', L('Des battles et des feats avec eux', 'Battles and duets with them', 'Batalhas e feats com eles', 'Battles und Features mit ihnen')], ['🔒', L('On partage seulement : ce nom, ton pays, ton personnage dessiné, tes scores. Jamais ta photo, jamais ton vrai nom.', 'We only share: this name, your country, your drawn character and your scores. Never your photo, never your real name.', 'Só compartilhamos: este nome, seu país, seu personagem desenhado e seus pontos. Nunca sua foto, nunca seu nome real.', 'Geteilt werden nur: dieser Name, dein Land, deine gezeichnete Figur und deine Punkte. Nie dein Foto, nie dein echter Name.')], ['🗑️', L('Tu peux tout effacer quand tu veux', 'You can erase everything any time', 'Você pode apagar tudo quando quiser', 'Du kannst jederzeit alles löschen')]].map(([i, t]) => `<div><i>${i}</i><span>${t}</span></div>`).join('')}</div><button class="btn large" onclick="EnLigne.rejoindre()">🌐 ${L('Rejoindre', 'Join', 'Entrar', 'Mitmachen')}</button>`);
+        const e = E(), feats = e.feats.map(qui).filter(Boolean), faits = e.faits.map(qui).filter(Boolean), gens = poses.filter(a => !N.suivi(a.q)).sort((a, b) => (a.gr ^ S().tours * 7919) - (b.gr ^ S().tours * 7919)).slice(0, 8), rw = rangMoi(vue.monde), rp = rangMoi(vue.pays), petit = (t, f, c = '') => `<button class="t-suivre ${c}" onclick="${f}">${t}</button>`;
+        X.ecran(titre, `${carte}<p class="t-tend">${occupe ? '⏳' : defaut || '✅'} ${vue.n ? `👥 <b>${nbCourt(vue.n)}</b> ${L('joueurs', 'players', 'jogadores', 'Spieler')}` : ''} ${e.env.length ? `· 💌 ${e.env.length}` : ''}</p>
+            <div class="t-duo"><button class="btn" onclick="Artistes.voir('vrais')">🏆 ${rw > 60 ? '60+' : L('N°', 'No.', 'Nº', 'Nr. ') + rw}</button><button class="t-suivre" onclick="Telephone.va('artistes','${window.PAYS_ACTIF.id}')">${window.PAYS_ACTIF.flag} ${rp > 25 ? '25+' : L('N°', 'No.', 'Nº', 'Nr. ') + rp}</button></div>
+            ${feats.length ? `<h4 class="t-sous">🎤 ${L('On te propose un feat', 'Duet offers', 'Propostas de feat', 'Feature-Anfragen')}</h4><div class="t-liste">${feats.map(a => ligne(a, petit('✓', `EnLigne.accepter('${a.vrai.i}')`) + petit('✕', `EnLigne.refuser('${a.vrai.i}')`, 'oui'))).join('')}</div>` : ''}
+            ${faits.length ? `<h4 class="t-sous">🤝 ${L('Feats acceptés', 'Accepted duets', 'Feats aceitos', 'Angenommene Features')}</h4><div class="t-liste">${faits.map(a => ligne(a, petit('🎙️', `EnLigne.studio('${a.vrai.i}')`))).join('')}</div>` : ''}
+            <h4 class="t-sous">📣 ${L('Dire au monde entier', 'Tell the whole world', 'Dizer ao mundo todo', 'Der ganzen Welt sagen')}</h4><div class="t-liste el-dits">${DITS.map((d, i) => `<button class="${e.mot === i ? 'is-on' : ''}" onclick="EnLigne.dit(${i})"><span>${L(...d[1])}</span>${e.mot === i ? '<b>✓</b>' : ''}</button>`).join('')}</div>
+            ${gens.length ? `<h4 class="t-sous">👋 ${L('À découvrir', 'Discover', 'Para descobrir', 'Entdecken')}</h4><div class="t-liste">${gens.map(a => ligne(a)).join('')}</div>` : ''}
+            <button class="btn large" onclick="EnLigne.visiter(true)">🔄 ${L('Actualiser', 'Refresh', 'Atualizar', 'Aktualisieren')}</button><button class="btn large second" onclick="EnLigne.partir()">🗑️ ${L('Quitter et effacer ma fiche', 'Leave and erase my profile', 'Sair e apagar meu perfil', 'Verlassen und mein Profil löschen')}</button>`);
+    };
+    // Une carte dans Vibz tant qu'on n'a pas rejoint, puis les nouvelles des joueurs
+    const carteVibz = () => !dispo() || S().tuto !== 'fini' ? '' : `<button class="v-carteclub" style="background:#1767B3" onclick="Telephone.va('enligne')"><i>🌐</i><span><b>${L('Vrais joueurs', 'Real players', 'Jogadores reais', 'Echte Spieler')}</b><small>${actif() ? `👥 ${nbCourt(vue.n || 1)}${E().feats.length ? ` · 🎤 ${E().feats.length}` : ''}` : L('Joue avec le monde entier', 'Play with the whole world', 'Jogue com o mundo todo', 'Spiel mit der ganzen Welt')}</small></span><em>›</em></button>`;
+
+    window.EnLigne = { dispo, actif, spec, adversaires, clashFini, suivi, bloc, carteVibz, changerNom, rejoindre, visiter, dit, partir, accepter, refuser, studio: i => studio(i), proposer, nouveautes: () => actif() ? E().feats.length + E().faits.length : 0, etat: E, moi: () => moi, poses: () => poses, vue: () => vue };
+    // Au démarrage, puis de temps en temps
+    if (dispo()) { const debut = setInterval(() => { if (!game.sim) return; clearInterval(debut); integrer(); }, 400); setInterval(() => { if (game.sim && !document.hidden && S().tuto === 'fini') visiter(); }, 15000); }
+})();

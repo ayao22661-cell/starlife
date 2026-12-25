@@ -1,10 +1,14 @@
 # Starlife, Ma Vie de Star
 
-Un jeu de vie d'artiste en 3D, pour toute la famille. Chante, danse, joue au foot, fais-toi des amis et deviens une star, dans 13 pays et 4 langues.
+Un jeu de vie d'artiste en 3D, pour toute la famille. Chante, danse, joue au foot, travaille, fais-toi des amis et deviens une star, dans tous les pays du monde et en 16 langues.
 
 **Jouer : https://starlife-seven.vercel.app/**
 
-Le jeu marche dans un navigateur récent, sur téléphone, tablette et ordinateur.
+Le jeu marche dans un navigateur récent, sur téléphone (iPhone compris), tablette et ordinateur.
+
+## Vrais joueurs
+
+Un mode facultatif : retrouve des joueurs du monde entier dans les charts, sur Vibz, en battle et en feat. Dans le jeu : téléphone, puis Vrais joueurs. Ce qui est partagé est expliqué dans `confidentialite.html`.
 
 ## Jouer sans être en ligne
 

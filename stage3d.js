@@ -38,6 +38,7 @@
     // Renvoie { pieces: [[geometrie, matiere]], taille } : base au sol, centré
     function modele(id) {
         return prets[id] = prets[id] || (async () => {
+            if (window.MODELES_FAITS && window.MODELES_FAITS[id]) return fusionner(window.MODELES_FAITS[id](THREE));
             const [nom, piece] = id.split('/');
             if (!piece) { const s = await lire(await script(nom)); brut[nom] = null; return fusionner(s); }
             const pack = await script('pack-' + nom);
@@ -101,7 +102,7 @@
             let m = L.m;
             if (!L.image) {
                 const [, op, metal, em] = k.split('|');
-                m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: metal === '1' ? .35 : .75, metalness: metal === '1' ? .5 : 0, side: L.m.side, transparent: op !== '1', opacity: +op });
+                m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: metal === '1' ? .35 : .75, metalness: metal === '1' ? .5 : 0, side: L.m.side, transparent: op !== '1', opacity: +op, depthWrite: op === '1' });
                 if (+em) { m.emissive.setHex(+em); m.emissiveIntensity = .6; }
             } else if (!commune) { m.metalness = Math.min(m.metalness, .3); }
             return [g, m];
@@ -126,7 +127,7 @@
             g.updateMatrixWorld(true);
             const boite = new THREE.Box3().setFromObject(g);
             const ancre = boite.getCenter(new THREE.Vector3()); ancre.y = Math.min(boite.max.y + .25, o.haut || 3.6);
-            ajouterRepere({ act: o.act, ic: o.ic, boite, objet: g, id, ry: g.rotation.y, ancre: () => ancre, x: o.vx ?? ancre.x, z: o.vz ?? Math.min(boite.max.z + .55, 4) });
+            ajouterRepere({ act: o.act, ic: o.ic, boite, objet: g, id, qui: o.qui, ry: g.rotation.y, ancre: () => ancre, x: o.vx ?? ancre.x, z: o.vz ?? Math.min(boite.max.z + .55, 4) });
         }
         return g;
     }
@@ -139,10 +140,54 @@
     const lireTout = d => new Promise((ok, non) => new window.LECTEUR_3D.GLTFLoader().parse(d, '', ok, non));
     function habitant(spec) {
         const id = spec.url || spec.m;
+        // Compagnon fabriqué par le jeu : pas de fichier, pas d'animation, il sautille
+        if (spec.animal && (window.MODELES_FAITS || {})[id]) return gltfs[id] = gltfs[id] || modele(id).then(({ pieces }) => { const scene = new THREE.Group(); pieces.forEach(([g, m]) => scene.add(new THREE.Mesh(g, m))); return { scene, animations: [] }; });
         return gltfs[id] = gltfs[id] || (spec.url ? new window.LECTEUR_3D.GLTFLoader().loadAsync(spec.url) : script(spec.m).then(lireTout));
     }
+    // Les motifs des vêtements, dessinés sur le corps au repos : ils suivent les mouvements
+    function motiver(m, spec, T) {
+        m.onBeforeCompile = s => {
+            Object.assign(s.uniforms, { uMotif: { value: spec.motif }, uC2: { value: new THREE.Color(spec.c2 || '#F2F2EA') }, uAxe: { value: T.axe }, uEch: { value: T.k } });
+            s.vertexShader = 'attribute float aMotif; varying float vMotif; varying vec3 vRepos; uniform float uEch; uniform int uAxe;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMotif = aMotif; vRepos = (uAxe == 1 ? vec3(position.x, position.z, position.y) : position) * uEch;');
+            s.fragmentShader = `varying float vMotif; varying vec3 vRepos; uniform int uMotif; uniform vec3 uC2;
+                float hz(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+                float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1, 0)), f.x), mix(hz(i + vec2(0, 1)), hz(i + vec2(1, 1)), f.x), f.y); }
+                vec3 arc(float h) { return clamp(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.); }
+                vec3 motif(vec3 b, out float brille) {
+                    vec2 p = vec2(vRepos.x + vRepos.z * .55, vRepos.y); brille = 0.; vec2 q, c; float d;
+                    if (uMotif == 1) return mix(b, uC2, step(.5, fract(p.y * 9.)));
+                    if (uMotif == 2) return mix(b, uC2, step(.62, fract(p.x * 14.)));
+                    if (uMotif == 3) { q = p * 15.; q.x += .5 * mod(floor(q.y), 2.); return mix(b, uC2, step(length(fract(q) - .5), .27)); }
+                    if (uMotif == 4) { q = floor(p * 13.); return mix(b, uC2, mod(q.x + q.y, 2.)); }
+                    if (uMotif == 5) { q = fract(p * 8.); return mix(mix(b, uC2, .55 * step(.6, q.x)), uC2, .5 * step(.6, q.y)) + .25 * step(.94, max(q.x, q.y)); }
+                    if (uMotif == 6) { d = bruit(p * 13.); return d > .62 ? uC2 : d > .4 ? b : b * .55; }
+                    if (uMotif == 7) return mix(uC2, b, smoothstep(.85, 1.4, p.y));
+                    if (uMotif == 8) { q = p * 11.; c = fract(q) - .5; d = atan(c.x, c.y); return mix(b, uC2, step(length(c), .2 + .1 * cos(d * 5.)) * step(.35, hz(floor(q)))); }
+                    if (uMotif == 9) { q = p * 7.; c = fract(q) - .5; d = length(c) * 9.; return d < 1. ? vec3(1., .5, .05) : mod(floor(d), 2.) < 1. ? b : uC2; }
+                    if (uMotif == 10) { q = p * 19.; c = fract(q) - .5 + .25 * (vec2(hz(floor(q)), hz(floor(q) + 7.)) - .5); d = length(c); return d < .16 ? b * .72 : d < .34 && hz(floor(q * 3.)) > .22 ? uC2 : b; }
+                    if (uMotif == 11) return mix(vec3(.9), arc(floor(fract(p.y * 2.2) * 7.) / 7.), .85);
+                    if (uMotif == 12) { q = p * 60.; d = hz(floor(q)); brille = step(.82, fract(d + gl_FragCoord.x * .011 + gl_FragCoord.y * .017)); return mix(b * (.75 + .4 * d), uC2, brille); }
+                    if (uMotif == 13) { d = bruit(p * 5.); vec3 g = mix(vec3(.02, .015, .12), vec3(.42, .1, .6), d); g = mix(g, vec3(.9, .15, .45), smoothstep(.6, .95, bruit(p * 7. + 4.))); brille = step(.965, hz(floor(p * 55.))); return mix(g, vec3(1.), brille); }
+                    if (uMotif == 14) return mix(b, uC2, step(.56, .5 + .5 * sin(p.y * 62. + bruit(p * 9.) * 7. + p.x * 12.)));
+                    if (uMotif == 16) { q = p * 7.; c = floor(q); vec2 r = fract(q); d = mod(c.x + c.y, 2.); vec3 g = d < 1. ? mix(b, uC2, step(.5, fract(r.y * 3.))) : mix(uC2, vec3(.75, .08, .1), step(.5, fract(r.x * 3.))); return max(abs(r.x - .5), abs(r.y - .5)) > .44 ? vec3(.06) : g; }
+                    if (uMotif == 17) return mix(b, uC2, step(.6, fract(p.y * 9. + abs(fract(p.x * 7.) - .5) * 1.4)));
+                    if (uMotif == 18) { q = p * 8.; c = fract(q) - .5; d = hz(floor(q)); float l = d < .35 ? min(abs(c.x - c.y), abs(c.x + c.y)) : d < .7 ? abs(length(c) - .25) : abs(fract(c.y * 3.) - .5) * .35; return mix(uC2, b, step(.055, l) * step(.05, .5 - max(abs(c.x), abs(c.y)))); }
+                    if (uMotif == 19) { q = vec2(p.x * 6., p.y * 4.); c = abs(fract(q) - .5); d = c.x + c.y + (bruit(p * 60.) - .5) * .09; return d < .12 ? vec3(.95, .2, .35) : d < .27 ? uC2 : d < .36 ? vec3(.97) : d < .44 ? vec3(.08, .45, .5) : b; }
+                    if (uMotif == 20) { q = p * 9.; c = fract(q) - .5; d = min(min(length(c - vec2(.5, 0.)), length(c + vec2(.5, 0.))), min(length(c - vec2(0., .5)), length(c + vec2(0., .5)))); return mix(b, uC2, step(d, .33) * step(.1, abs(d - .16)) + step(length(c), .07)); }
+                    if (uMotif == 21) { d = floor(p.y * 26.); float e = hz(vec2(d, 3.)); vec3 g = e < .2 ? uC2 : e < .36 ? vec3(.1, .55, .5) : e < .5 ? vec3(.95, .45, .1) : e < .62 ? vec3(.95) : b; return mod(d, 7.) < 1. ? mix(vec3(.12), uC2, step(.5, fract(p.x * 16.))) : g; }
+                    if (uMotif == 22) { q = p * vec2(8., 14.); q.x += .5 * mod(floor(q.y), 2.); c = vec2(fract(q.x) - .5, fract(q.y)); d = length(vec2(c.x, c.y * .6)); return mix(b, uC2, step(.5, fract(d * 7.))); }
+                    if (uMotif == 23) { d = fract(p.y * 3.4); return d > .3 ? b : abs(d - .15) > .11 ? uC2 : mix(b, uC2, step(abs(fract(p.x * 13.) - .5) + abs(d - .15) * 4., .38)); }
+                    if (uMotif == 24) { q = p * 8.; q.x += .5 * mod(floor(q.y), 2.); c = fract(q) - .5; c.x += c.y * c.y * 1.2 - .06; d = length(c * vec2(1.5, 1.)) + c.y * .35; return d < .1 ? vec3(.85, .12, .2) : d < .2 ? uC2 : d < .25 ? b * .6 : d < .3 ? uC2 : b; }
+                    if (uMotif == 25) { q = p * 6.; q.x += .5 * mod(floor(q.y), 2.); c = fract(q) - .5; float a = atan(c.x, c.y); d = length(c); return d < .07 ? vec3(1., .85, .25) : d < .2 + .07 * cos(a * 8.) ? uC2 : d < .33 && d > .3 ? mix(b, vec3(1.), .75) : abs(c.x) + abs(c.y) > .88 ? vec3(.2, .65, .35) : b; }
+                    if (uMotif == 26) { q = p * 9.; c = fract(q); float l = step(.86, c.y) + step(c.x, .14) * step(.2, c.y) + step(c.y, .32) * step(.2, c.y) * step(c.x, .72) + step(.58, c.x) * step(c.x, .72) * step(.2, c.y) * step(c.y, .66) + step(.52, c.y) * step(c.y, .66) * step(.32, c.x) * step(c.x, .72); return mod(floor(q.y), 2.) < 1. ? mix(b, uC2, min(l, 1.)) : b; }
+                    if (uMotif == 27) { q = p * 7.; c = fract(q); d = mod(floor(q.y) + floor(q.x), 2.); float l = d < 1. ? step(c.y, 1. - abs(c.x - .5) * 2.) : step(.5, fract((abs(c.x - .5) + abs(c.y - .5)) * 3.)); return max(abs(c.x - .5), abs(c.y - .5)) > .45 ? vec3(.07) : mix(b, uC2, l); }
+                    if (uMotif == 28) { q = p * 4.6; q.x += .5 * mod(floor(q.y), 2.); c = fract(q) - .5; float a = atan(c.x, c.y) + hz(floor(q)) * 6.; d = length(c); return d < .05 ? vec3(1., .75, .15) : d < .22 + .11 * cos(a * 5.) ? uC2 : d < .4 && cos(a * 3. + 1.) > .75 ? vec3(.12, .5, .3) : b; }
+                    d = p.y - .82 + bruit(vec2(p.x * 15., p.y * 5.)) * -.34; return d < .02 ? vec3(1., .72, .1) : d < .1 ? uC2 : b;
+                }\n` + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat brille = 0.; if (vMotif > .5) diffuseColor.rgb = motif(diffuseColor.rgb, brille);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += brille * .45;');
+        };
+    }
     // La matière du haut, quand elle ne se devine pas
-    const HAUT_DE = { femme1: 'White', femme2: 'LimeGreen', femme3: 'Jacket', femme4: 'Dress', femme5: 'Black', femme6: 'Worker_Yellow', homme6: 'Red', homme7: 'Worker_Yellow' };
+    const HAUT_DE = { homme1: 'LightBrown', femme1: 'White', femme2: 'LimeGreen', femme3: 'Jacket', femme4: 'Dress', femme5: 'Black', femme6: 'Worker_Yellow', homme6: 'Red', homme7: 'Worker_Yellow' };
     function reteinter(racine, spec) {
         // Vêtement principal = la matière la plus étendue qui n'est ni peau, ni cheveux, ni œil
         const lots = new Map(), poids = {};
@@ -151,20 +196,28 @@
             if (!lots.has(x.parent)) lots.set(x.parent, []);
             lots.get(x.parent).push(x);
             const n = x.material.name;
-            if (!/skin|hair|eye|brow|shoe|sock|black|white|gold|details/i.test(n)) poids[n] = (poids[n] || 0) + x.geometry.attributes.position.count;
+            if (!/skin|hair|eye|brow(?!n)|shoe|sock|black|white|gold|details/i.test(n)) poids[n] = (poids[n] || 0) + x.geometry.attributes.position.count;
         });
         const principal = HAUT_DE[spec.m] || Object.keys(poids).sort((a, b) => poids[b] - poids[a])[0];
-        const teinte = m => {
-            const n = m.name, c = /skin/i.test(n) ? spec.peau : /hair|brow/i.test(n) ? spec.chev : n === principal ? spec.haut : null;
+        // Zone d'une matière : haut, bas ou chaussures (les modèles viennent de plusieurs auteurs)
+        const zone = x => { const n = x.material.name, q = x.parent.name; if (/skin|hair|eye|brow(?!n)/i.test(n) || /head/i.test(q)) return ''; if (/shoe|sock/i.test(n) || /feet/i.test(q) || (spec.m === 'homme3' && n === 'Black' && !/body/i.test(q))) return 'pied'; if (/pants/i.test(n) || /_legs/i.test(q) || (/rootnode/i.test(q) && n !== principal) || (spec.m === 'homme3' && !/body/i.test(q))) return 'bas'; if (/^(femme6|homme7)$/.test(spec.m) && (spec.bas || spec.motif) && /body/i.test(q)) return 'haut'; return n === principal ? 'haut' : ''; };
+        const teinte = (m, x) => {
+            const n = m.name, z = x && zone(x), c = z === 'pied' && spec.pied ? spec.pied : z === 'bas' && spec.bas ? spec.bas : /skin/i.test(n) ? spec.peau : /hair|brow(?!n)/i.test(n) ? spec.chev : n === principal || z === 'haut' ? spec.haut : null;
             if (!c) return m.color;
             const r = new THREE.Color(c);
             return /dark/i.test(n) ? r.multiplyScalar(.75) : r;
         };
+        // Taille et axe du corps au repos : le motif garde la même échelle sur tous les modèles
+        let mesure = null;
+        if (spec.motif) { const b = new THREE.Box3(); lots.forEach(l => l.forEach(x => { x.geometry.computeBoundingBox(); b.union(x.geometry.boundingBox); })); const t = b.getSize(new THREE.Vector3()); mesure = { axe: t.z > t.y ? 1 : 0, k: 1.7 / Math.max(t.y, t.z) }; }
         lots.forEach(liste => {
             if (liste.some(x => x.material.map)) return;
             const os = spec.visage ? new Set(liste[0].skeleton.bones.map((b, i) => /^(Head|Hair)/i.test(b.name) ? i : -1)) : null;
-            const geos = liste.map(x => {
-                const s = x.geometry, g = new THREE.BufferGeometry(), c = teinte(x.material), n = s.attributes.position.count, col = new Float32Array(n * 3);
+            // Sous une jupe fermée, celle du modèle disparaît : elle dépasserait
+            const cachee = spec.coupe && /^femme[24]$/.test(spec.m) && window.Couture.ferme(spec.coupe);
+            const geos = liste.filter((x, i) => !cachee || i === 0 || zone(x) !== 'bas' || /skin/i.test(x.material.name)).map(x => {
+                const s = x.geometry, g = new THREE.BufferGeometry(), c = teinte(x.material, x), n = s.attributes.position.count, col = new Float32Array(n * 3);
+                if (spec.motif) g.setAttribute('aMotif', new THREE.BufferAttribute(new Float32Array(n).fill(zone(x) === 'haut' ? 1 : 0), 1));
                 ['position', 'normal', 'skinIndex', 'skinWeight'].forEach(a => g.setAttribute(a, s.attributes[a]));
                 for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
                 g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -176,6 +229,7 @@
             if (!uni) return;
             liste[0].geometry = uni;
             liste[0].material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 });
+            if (spec.motif) motiver(liste[0].material, spec, mesure);
             liste.slice(1).forEach(x => x.removeFromParent());
         });
     }
@@ -219,6 +273,7 @@
         };
         if (!spec.animal) {
             squelette(a);
+            if (spec.coupe) try { window.Couture.coudre(a, { THREE, motiver }); } catch (e) { console.warn('[3D] couture', spec.coupe, e.message); }
             if (spec.visage && a.os.tete && corps.userData.visage) {
                 // Au repos : bas du menton et milieu de l'ancienne tête
                 const l = corps.userData.visage, m = new THREE.Vector3(), bt = new THREE.Box3(); let maille; corps.traverse(x => { if (x.isSkinnedMesh) maille = maille || x; });
@@ -267,7 +322,7 @@
         a.objet.rotation.y += e * Math.min(1, dt * 9);
         // Danse : rebond et balancement en rythme
         const danse = a.danse > t && !calme;
-        a.corps.position.y = a.base + (danse ? Math.abs(Math.sin(t * 7 + a.haut * 40)) * .13 : 0);
+        a.corps.position.y = a.base + (a.spec.animal && !a.courant ? Math.abs(Math.sin(t * (a.but ? 9 : 2.2))) * a.haut * (a.but ? .16 : .03) : 0) + (danse ? Math.abs(Math.sin(t * 7 + a.haut * 40)) * .13 : 0);
         a.corps.rotation.y = danse ? Math.sin(t * 3.5 + a.haut * 40) * .35 : 0;
         a.corps.rotation.z = danse ? Math.sin(t * 7 + a.haut * 40) * .06 : 0;
         if (danse && a.os && !a.geste) { a.geste = a.style || ['afro', 'vague', 'tube', 'fete'][Math.round(a.haut * 1000) % 4]; a.finGeste = Math.min(a.danse, t + 6); }
@@ -305,14 +360,14 @@
         lunettes: ['tete', .19, h => h - .175, .1], lunettesfete: ['tete', .19, h => h - .175, .1], aviateur: ['tete', .19, h => h - .175, .1], hautdeforme: ['tete', .3, h => h - .04, 0], sombrero: ['tete', .6, h => h - .1, 0], bonnetchat: ['tete', .3, h => h - .16, 0], grenouille: ['tete', .3, h => h - .16, 0], casque: ['tete', .29, h => h - .3, 0], collier: ['cou', .2, h => h * .79, .08], sac: ['buste', .36, h => h * .6, -.24, 180], sacados: ['buste', .42, h => h * .56, -.22, 180]
     };
     // Sur une tête du constructeur : taille, hauteur et avancée, en rayons de tête
-    const SUR_TETE = { casquette: [2.35, .35, .2], chapeau: [3, .4, 0], bonnet: [2.1, .15, 0], couronne: [1.8, .75, 0], lunettes: [1.75, -.18, .78], lunettesfete: [1.8, -.18, .8], aviateur: [1.75, -.2, .62], hautdeforme: [2.5, .55, 0], sombrero: [4.6, .35, 0], bonnetchat: [2.35, .1, 0], grenouille: [2.35, .1, 0], casque: [2.35, -.75, 0] };
+    const SUR_TETE = window.SUR_TETE = { casquette: [2.35, .35, .2], chapeau: [3, .4, 0], bonnet: [2.1, .15, 0], couronne: [1.8, .75, 0], lunettes: [1.75, -.18, .78], lunettesfete: [1.8, -.18, .8], aviateur: [1.75, -.2, .62], hautdeforme: [2.5, .55, 0], sombrero: [4.6, .35, 0], bonnetchat: [2.35, .1, 0], grenouille: [2.35, .1, 0], casque: [2.35, -.75, 0] };
     async function porter(a, id) {
         const d = TENUES[id], os = d && a.os && a.os[d[0]];
         if (!os) return;
         const g = await objetSeul(id, d[1]); let c = os.getWorldPosition(new THREE.Vector3());
         a.objet.updateMatrixWorld(true);
         const n = a.crane && SUR_TETE[id];
-        if (n) { g.scale.multiplyScalar(n[0] * a.crane.r / d[1]); g.position.set(0, a.crane.y + n[1] * a.crane.r, a.crane.z + n[2] * a.crane.r); g.applyMatrix4(a.crane.repos); a.os.tete.add(g); return; }
+        if (n) { g.scale.multiplyScalar(n[0] * a.crane.r / d[1]); g.position.set((n[3] || 0) * a.crane.r, a.crane.y + n[1] * a.crane.r, a.crane.z + n[2] * a.crane.r); g.applyMatrix4(a.crane.repos); a.os.tete.add(g); return; }
         else g.position.set(c.x, d[2](a.haut), c.z + d[3]); g.rotation.y = (d[4] || 0) * Math.PI / 180;
         g.updateMatrixWorld(true);
         os.attach(g);
@@ -411,7 +466,7 @@
             T.g.rotation.set(T.rx || 0, T.ry || 0, T.rz || 0);
         }
     }
-    function geste(a, nom, duree = 3, apres) { if (!a || !a.os) return; a.geste = nom; a.finGeste = horloge.elapsedTime + duree; a.apres = apres || null; }
+    function geste(a, nom, duree = 3, apres) { if (!a || !a.os || !GESTES[nom]) return; a.geste = nom; a.finGeste = horloge.elapsedTime + duree; a.apres = apres || null; }
 
     const regarder = (a, x, z) => { a.angle = Math.atan2(x - a.objet.position.x, z - a.objet.position.z); };
 
@@ -436,7 +491,7 @@
         id: [['temple', 22, -5, -60], ['roue', 23, 25, -58]]
     };
     const TROPICAL = ['ci', 'br', 'ng', 'in', 'th', 'id'], CERISIERS = ['jp', 'kr', 'cn'];
-    const VOITURES = { velo: 1.1, scooter: 1.25, moto: 1.2, citadine: 1.6, pickup: 1.8, suv: 1.85, van: 2.1, cabriolet: 1.4, sportive: 1.3, course: 1.15, rapide: 1.3, taxi2: 1.55, limousine: 1.6, camion: 2.7, scolaire: 2.9, foodtruck: 2.8, helico: 2.7, montgolfiere: 5.5 };
+    const VOITURES = window.VOITURES_3D = { velo: 1.1, scooter: 1.25, moto: 1.2, citadine: 1.6, pickup: 1.8, suv: 1.85, van: 2.1, cabriolet: 1.4, sportive: 1.3, course: 1.15, rapide: 1.3, taxi2: 1.55, limousine: 1.6, camion: 2.7, scolaire: 2.9, foodtruck: 2.8, helico: 2.7, montgolfiere: 5.5, skate: .35, chevalblanc: 2.1, avion: 2.6 };
     const arbreDe = p => TROPICAL.includes(p) ? ['palmier', 7] : CERISIERS.includes(p) ? ['cerisier', 6] : ['arbres', 6];
 
     function sol(g, couleur, taille, y = -.02, prof) {
@@ -452,7 +507,7 @@
         const cote = new THREE.Mesh(new THREE.PlaneGeometry(p, h), mat); cote.position.set(-l / 2, h / 2, 0); cote.rotation.y = Math.PI / 2;
         [fond, cote].forEach(m => { m.receiveShadow = true; g.add(m); });
     }
-    function monuments(L, pays, dz = 0) { (MONUMENTS[pays] || []).forEach(([id, h, x, z, ry]) => id !== 'torii' && L.push([id, { h, x, z: z + dz, ry, loin: true }])); }
+    function monuments(L, pays, dz = 0) { ((window.PAYS_ACTIF && window.PAYS_ACTIF.mon) || MONUMENTS[pays] || []).forEach(([id, h, x, z, ry]) => id !== 'torii' && L.push([id, { h, x, z: z + dz, ry, loin: true }])); }
     const dehors = (cible, plus) => Object.assign({ ciel: '#BFE3F2', brume: [70, 230], soleil: 3, limites: [-6, 6, -4.5, 3.5], vue: { cible, dist: 9.6, haut: 2.6, angle: 4, pan: 6 } }, plus);
     const dedans = (l, vue, plus) => Object.assign({ soleil: 2.4, limites: [-l / 2 + .6, l / 2 - .4, -1.6, 2.4], vue: Object.assign({ cible: [0, 1.2, -.4], dist: 6.7, haut: 2.9, angle: 20, pan: l / 2 }, vue) }, plus);
 
@@ -647,7 +702,7 @@
             f('table_low', { x: l / 2 - 2.3, z: -.2 });
             L.push(['telephone', { h: .2, x: l / 2 - 2.3, y: .33, z: -.2, act: 'amis', ic: '📱' }], ['plante', { h: 1.1, x: l / 2 - .4, z: z0 + .5 }], ['lampe', { h: 1.7, x: x0 + .4, z: .4 }]);
             f('shelf_A_big', { x: -1, y: 1.1, z: z0 + .2 });
-            L.push(['chevalet', { h: 1.5, x: x0 + .7, z: 1.5, ry: 70, act: 'cours', ic: '🎓' }]);
+            L.push(['chevalet', { h: 1.5, x: x0 + .7, z: 2.25, ry: 80, act: 'cours', ic: '🎓' }]);
             const inst = [['guitare', 1.05], ['piano', 1.25], ['batterie', 1.2]].filter(i => a(i[0]));
             inst.forEach(([id, h], i) => L.push([id, { h, x: [-1.5, 2.8, -2.2][i], z: [1.7, 1.5, .3][i], ry: [20, 215, 30][i], act: 'jouer_' + id, ic: { guitare: '🎸', piano: '🎹', batterie: '🥁' }[id] }]));
             if (!inst.length) L.push(['enceinte', { h: .8, x: 2.4, z: .9, ry: -35, act: 'instrument', ic: '🎵' }]);
@@ -817,7 +872,7 @@
         const leves = Math.floor(n * .6), bras = new THREE.InstancedMesh(T(new THREE.BoxGeometry(.075, .62, .075), .2, 1.62, 0), saut(mat(), true), Math.max(1, leves));
         const lueurs = new THREE.InstancedMesh(T(new THREE.BoxGeometry(.06, .2, .06), .2, 2, 0), saut(new THREE.MeshBasicMaterial(), true), Math.max(1, leves));
         const o = new THREE.Object3D(), c = new THREE.Color(), pic = l => c.set(l[Math.floor(Math.random() * l.length)]);
-        const PEAU = { ci: 0, ng: 0, fr: 1, us: 1, gb: 1, uk: 1, br: 1, de: 1 }[window.PAYS_ACTIF.id], P = PEAU === 0 ? ['#5B3A29', '#74492F', '#4A2E20', '#8A5A3B'] : PEAU === 1 ? ['#F1C7A5', '#C98F66', '#74492F', '#E3AE86'] : ['#F0CBA6', '#E2B48A', '#D29F73'];
+        const PEAU = { ci: 0, ng: 0, fr: 1, us: 1, gb: 1, uk: 1, br: 1, de: 1 }[window.PAYS_ACTIF.peau || window.PAYS_ACTIF.id], P = PEAU === 0 ? ['#5B3A29', '#74492F', '#4A2E20', '#8A5A3B'] : PEAU === 1 ? ['#F1C7A5', '#C98F66', '#74492F', '#E3AE86'] : ['#F0CBA6', '#E2B48A', '#D29F73'];
         const VET = ['#FF4B3E', '#FFB81C', '#1B7FDB', '#18A66A', '#8A5BD6', '#FFFFFF', '#E2457A', '#2D5564', '#36D6FF'], BAS = ['#24355F', '#1D1D28', '#4B5B6B', '#6B4B3A'], LUM = ['#FF7BD0', '#7BE8FF', '#FFE27A', '#9CFFB0'];
         // De chaque côté du podium, puis tout le fond de la fosse
         const libres = []; for (let r = 0; libres.length < n; r++) for (let k = 0; k < cols && libres.length < n; k++) {
@@ -851,10 +906,10 @@
     let lieu = 'rue', spectacle = null, decorLumiere, horloge, gros = null;
     const centre = { x: 0, y: 1, z: 0, d: 1 };
     function etat() {
-        return { pays: window.PAYS_ACTIF ? window.PAYS_ACTIF.id : 'ci', maison: jeu ? window.Sim.maison() : 'parents', voiture: jeu && window.Sim.voiture(), objets: jeu ? window.Sim.objets() : [], public: spectacle && spectacle.public, gens: spectacle && spectacle.gens, disques: jeu ? jeu.player.inventory.released.reduce((n, s) => n + (s.certifications || []).length, 0) : 0 };
+        return { pays: window.PAYS_ACTIF ? window.PAYS_ACTIF.ref || window.PAYS_ACTIF.id : 'ci', maison: jeu ? window.Sim.maison() : 'parents', voiture: jeu && window.Sim.voiture(), objets: jeu ? window.Sim.objets() : [], public: spectacle && spectacle.public, gens: spectacle && spectacle.gens, disques: jeu ? jeu.player.inventory.released.reduce((n, s) => n + (s.certifications || []).length, 0) : 0 };
     }
     function jeter(D) {
-        D.g.removeFromParent();
+        D.g.removeFromParent(); D.jete = true;
         D.acteurs.forEach(a => { a.mixeur.stopAllAction(); if (a !== perso) a.corps.traverse(x => { jeterTete(x); if (x.isSkinnedMesh && x.geometry.attributes.color && !a.spec.url) { x.geometry.dispose(); x.material.dispose(); } }); });
         D.reperes.forEach(r => r.el.remove());
         document.querySelectorAll('#reperes .bulle').forEach(b => b.remove());
@@ -862,12 +917,12 @@
     function installer() {
         const m = spectacle ? spectacle.m : lieu, e = etat(), gens = spectacle ? spectacle.gens : jeu && window.Monde ? window.Monde.gens(m) : [];
         const profil = jeu ? window.Sim.etat().profil : '';
-        const k = [m, e.pays, e.maison, e.voiture, e.objets.join(), m === 'studio' ? e.disques : '', gens.map(x => x.id + x.x).join(), e.public ? e.public.places + '/' + e.public.pris : ''].join('|');
+        const k = [m, e.pays, e.maison, e.voiture, e.objets.join(), m === 'studio' ? e.disques : '', gens.map(x => x.id + x.x).join(), e.public ? e.public.places + '/' + e.public.pris : '', window.Decor ? window.Decor.cle(m) : ''].join('|');
         if (k === cle && profil === persoId) return;
         cle = k; mode = m; persoId = profil;
         const passes = salleComble ? salleComble.passes : []; salleComble = null;
         passes.forEach(x => { x.geometry.dispose(); x.material.dispose(); x.dispose(); });
-        const g = new THREE.Group(), d = DECORS[m](g, e);
+        const g = new THREE.Group(), O = { THREE, sol, piece, enseigne, dehors, dedans, monuments, arbreDe, V, M, VOITURES, scenique }, P = window.Decor, d = (DECORS[m] || P.decors[m])(g, e, O), plus = P ? P.ajouter(m, d, g, e, O) : null;
         if (d.solNu) sol(g, d.solNu, 120);
         const ancien = decor;
         decor = { g, d, faisceaux: [], reperes: [], acteurs: [], solides: [], mobiles: [] };
@@ -918,6 +973,7 @@
                 a.objet.position.y = t.length ? Math.max(0, t[0]) : 0;
             });
         });
+        if (window.Foule && !spectacle && jeu) window.Foule.peupler(D, m, plus);
         cadrer();
     }
 
@@ -952,7 +1008,9 @@
     // ─────────────────────────────────────────────
     // IMAGE PAR IMAGE
     // ─────────────────────────────────────────────
-    let pan = 0;
+    let pan = 0, route = null;
+    // À bord : [pose, hauteur du siège, décalage, hauteur de vol]. Les voitures fermées ont un toit ouvrant.
+    const A_BORD = { velo: ['cavalier', .82, -.1, 0], scooter: ['cavalier', .78, -.2, 0], moto: ['cavalier', .8, -.15, 0], cabriolet: ['assis', .95, -.2, 0], course: ['assis', .5, -.15, 0], skate: ['', .16, 0, 0], chevalblanc: ['cavalier', 1.35, -.1, 0], montgolfiere: ['fete', .25, 0, 1.6], helico: ['', .3, .1, 2, .62], avion: ['cavalier', 1.75, .2, 2.4] };
     const feuille = () => document.querySelector('.menu.menu-open, #feuille.show');
     function cadrer() {
         if (!moteur) return;
@@ -1000,9 +1058,12 @@
         const x = vue.cible[0] + centre.x, y = vue.cible[1] * (.55 + .45 * centre.d), z = vue.cible[2] + centre.z;
         camera.position.set(x + Math.sin(a) * dist, y + vue.haut * .5 * recul, z + Math.cos(a) * dist);
         camera.lookAt(x, y, z);
+        // En balade : la caméra roule devant, puis derrière
+        if (route) { route.pas(); if (route) { const q = route.v.position, g = route.vol ? 1.25 : Math.max(1, route.H / 1.7), av = route.k < .55 ? 1 : -1, d = ((route.H > 1.27 ? 5.6 : 4.4) + Math.sin(t * .5) * .3) * Math.min(1.5, recul) * g; camera.position.set(q.x + av * d, q.y + 1.5 * g + .3, q.z + 1.5 * g); camera.lookAt(q.x, q.y + (route.vol ? 1.4 : Math.max(1.2, route.H * .5 + .25)), q.z); } }
         // Selfie et direct : la caméra se place à bout de bras, devant le visage
         if (g && gros.pres) { const h = gros.a.haut || 1.6; camera.position.set(g.x + .25, g.y + h * .98, g.z + gros.pres); camera.lookAt(g.x, g.y + h * .74, g.z); }
         decor.faisceaux.forEach((f, i) => { const v = calme ? 0 : t * (.6 + joie); f.target.position.set(-6 + i * 4 + Math.sin(v + i * 1.7) * 4, 0, -3 + Math.cos(v * .8 + i) * 2); });
+        if (window.Foule) { camera.updateMatrixWorld(); window.Foule.animer(t, dt, decor, camera, perso, calme); }
         moteur.render(scene, camera);
         // Deux icônes ne se recouvrent jamais : la seconde monte au-dessus de la première
         const pris = [];
@@ -1024,7 +1085,7 @@
         camera.clearViewOffset();
         moteur.setSize(l, h, false);
         moteur.render(S, cam);
-        const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(toile, 0, 0, c.width, c.height);
+        if (!c.width || !c.height || !toile.width || !toile.height) return; const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(toile, 0, 0, c.width, c.height);
     }
     // Le terrain de sport : une scène à part, dessinée dans la toile d'un mini-jeu (football.js)
     function arbitrer(t, dt) {
@@ -1077,7 +1138,11 @@
         toile = document.getElementById('home-scene-canvas');
         hote = document.getElementById('main-dashboard');
         moteur = new THREE.WebGLRenderer({ canvas: toile, antialias: true, powerPreference: 'high-performance' });
-        moteur.setPixelRatio(Math.min(devicePixelRatio, 2));
+        // Le lancement précédent s'est arrêté net (ou l'appli le demande) : la 3D repart allégée, les détails restent
+        const leger = /leger=1/.test(location.search) || localStorage.getItem('starlife_3d') === 'demarre';
+        try { localStorage.setItem('starlife_3d', 'demarre'); const bon = () => localStorage.setItem('starlife_3d', 'ok'); setTimeout(bon, 12000); document.addEventListener('visibilitychange', bon); } catch (e) { /* mémoire pleine */ }
+        if (leger) palier = 2;
+        moteur.setPixelRatio(leger ? 1 : Math.min(devicePixelRatio, 2));
         moteur.toneMapping = THREE.ACESFilmicToneMapping;
         moteur.shadowMap.enabled = true; moteur.shadowMap.type = THREE.PCFSoftShadowMap;
         scene = new THREE.Scene();
@@ -1085,7 +1150,7 @@
         scene.environment = pm.fromScene(new window.LECTEUR_3D.RoomEnvironment(), .04).texture; scene.environmentIntensity = .35;
         camera = new THREE.PerspectiveCamera(40, 1, .1, 400);
         const soleil = new THREE.DirectionalLight('#FFF1DA', 3), ciel = new THREE.HemisphereLight('#DFF1FA', '#B79F80', 1.5);
-        soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.normalBias = .04; soleil.shadow.camera.far = 80;
+        soleil.castShadow = true; const om = leger ? 1024 : 2048; soleil.shadow.mapSize.set(om, om); soleil.shadow.normalBias = .04; soleil.shadow.camera.far = 80;
         scene.add(soleil, ciel);
         const lampe = new THREE.PointLight('#FFC777', 0, 16, 1.4); lampe.position.set(.5, 4, 2.5); scene.add(lampe);
         decorLumiere = { soleil, ciel, lampe };
@@ -1180,7 +1245,7 @@
             }),
             ...(P.b || []).map(async ([m, h, x, z, ry]) => { const a = await creerActeur({ m, animal: true, h }); a.objet.position.set(x, 0, z); a.angle = a.objet.rotation.y = ry * Math.PI / 180; S.add(a.objet); acteurs.push(a); })
         ]);
-        const cam = new THREE.PerspectiveCamera(32, 1, .1, 300), [x, y, z, a, b, c] = P.cam || [0, 1.35, 4.3, 0, 1.08, 0], cote = n > 1 ? 256 : 420;
+        const cam = new THREE.PerspectiveCamera(32, 1, .1, 300), [x, y, z, a, b, c] = P.cam || [0, 1.35, 4.3, 0, 1.08, 0], cote = n === 8 ? 400 : n > 1 ? 256 : 420;
         cam.position.set(x, y, z); cam.lookAt(a, b, c);
         const t = document.createElement('canvas'); t.width = cote * n; t.height = cote; const q = t.getContext('2d');
         moteur.setSize(cote, cote, false);
@@ -1195,7 +1260,7 @@
     }
 
     window.Stage3D = {
-        capturer, cliche,
+        capturer, cliche, habitant, palier: () => palier,
         init() {
             if (charge) return;
             charge = true;
@@ -1238,6 +1303,7 @@
         suivre,
         // Petite photo d'un personnage ou d'un objet, prise avec le même moteur
         portrait: (spec, cote) => photo('p' + (cote || '') + JSON.stringify(spec, (k, v) => k === 'photo' && v ? v.length + v.slice(-40) : v), async () => { const a = await creerActeur(spec); a.objet.rotation.y = .25; return a.crane ? [a.objet, [0, a.crane.y - a.haut * .03, 0], a.haut * .36] : [a.objet, [0, a.haut * .86, 0], a.haut * .62]; }, cote),
+        silhouette: spec => photo('s' + JSON.stringify(spec, (k, v) => k === 'photo' && v ? v.length + v.slice(-40) : v), async () => { const a = await creerActeur(spec); a.objet.rotation.y = .25; return [a.objet, [0, a.haut * .5, 0], a.haut * 1.24]; }),
         photoTete: (v, large) => photo('t' + JSON.stringify(v, (k, x) => k === 'photo' && x ? x.length + x.slice(-40) : x), async () => { if (v.photo) await window.Visage.chargerPhoto(v.photo); const g = window.Visage.construire(v); g.rotation.y = large ? .55 : .12; return [g, [0, large ? .1 : -.12, 0], large ? 3.4 : 2.35]; }),
         miroir(c) {
             if (glace && glace.S) glace.S.clear();
@@ -1312,18 +1378,28 @@
         geste, tenir, lacherObjet, mobile: m => { if (decor) decor.mobiles.push(m); },
         // Amène un repère au centre de l'écran (tutoriel)
         montrer(r) { const p = r.ancre(), s = perso ? perso.objet.position.x * .7 : 0, m = decor.d.vue.pan; pan = Math.max(-m - s, Math.min(m - s, p.x - s)); },
-        // Balade : la voiture part avec toi, puis revient
+        // Balade : on roule sur la route, le personnage bien visible à bord, et la caméra suit
         async rouler(r) {
-            const a = perso, v = r.objet; if (!a || !v) return;
+            const a = perso, v = r.objet, D = decor, id = window.Sim.voiture() || 'velo'; if (!a || !v || monture) return;
             await this.marcher(r.x, r.z, .1);
-            a.objet.visible = false;
-            const x0 = v.position.x, z0 = v.position.z, y0 = v.rotation.y, t0 = performance.now(), T = document.hidden ? 1 : 5200;
-            await new Promise(ok => { const h = setInterval(() => {
-                const k = Math.min(1, (performance.now() - t0) / T), b = k < .5 ? (k * 2) ** 2 * 26 : -26 * (1 - (k - .5) * 2) ** 2;
-                v.position.x = x0 + b; v.position.z = z0 + Math.sin(k * Math.PI) * 1.2; v.rotation.y = y0 + (Math.PI / 2 - y0) * Math.min(1, k * 8, (1 - k) * 8);
-                if (k === 1 || !v.parent) { clearInterval(h); v.position.set(x0, v.position.y, z0); v.rotation.y = y0; ok(); }
-            }, 16); });
-            a.objet.visible = true;
+            if (a !== perso || D !== decor || document.hidden) return;
+            const p0 = v.position.clone(), r0 = v.rotation.y, q0 = a.objet.position.clone(), H = VOITURES[id] || 1.5, T = 9000, [pose, y, dx, vol, dz = 0] = A_BORD[id] || ['fete', H - 1, -.15, 0];
+            const voie = D.mobiles.filter(m => m.g !== v && m.v > 0 && Math.abs(m.g.position.z + 10.2) < 1.5); voie.forEach(m => { m.g.visible = false; });
+            a.but = null; a.occupe = true; if (pose) { geste(a, pose, T / 1000 + 1); a.poids = 1; } couche().style.visibility = 'hidden';
+            const t0 = performance.now();
+            await new Promise(ok => { route = { k: 0, H, v, vol, pas: () => {
+                const k = route.k = Math.min(1, (performance.now() - t0) / T);
+                v.position.set(-25 + 50 * k, p0.y + vol * Math.sin(Math.min(1, k * 5, (1 - k) * 5) * Math.PI / 2) + (vol ? Math.sin(k * 30) * .1 : Math.abs(Math.sin(k * 90)) * .015), -10.2); v.rotation.y = Math.PI / 2;
+                a.objet.position.set(v.position.x + dx, v.position.y - p0.y + (pose === 'assis' ? y - .46 : pose === 'cavalier' ? y - a.hanche : y), -10.2 + dz); a.angle = a.objet.rotation.y = Math.PI / 2;
+                if (k === 1 || D !== decor || !v.parent) ok();
+            } }; setTimeout(ok, T + 1500); });
+            route = null; couche().style.visibility = ''; voie.forEach(m => { m.g.visible = true; });
+            v.position.copy(p0); v.rotation.y = r0; a.objet.position.copy(q0); a.geste = null; a.poids = 0; a.occupe = false;
+        },
+        // Balade à pied : un vrai tour, pas à pas
+        async flaner() {
+            const a = perso, D = decor; if (!a) return; const [x0, x1, z0, z1] = D.d.limites, l = (u, v) => [x0 + (x1 - x0) * u, z0 + (z1 - z0) * v], p = a.objet.position.clone();
+            for (const q of [l(.75, .8), l(.3, .9), [p.x, p.z]]) { if (D !== decor || a !== perso) return; await this.marcher(q[0], q[1], .15); }
         },
         // Lumière de nuit dans une pièce : 0 = jour, 1 = nuit noire
         nuit(k) {
@@ -1378,6 +1454,18 @@
             await new Promise(ok => { this.reveil = ok; setTimeout(ok, document.hidden ? 0 : duree * 1000); }); this.reveil = null;
             a.objet.position.copy(depart); a.poids = 0; a.geste = null; a.occupe = false; a.corps.rotation.x = 0;
         },
+        // Quelqu'un nous rejoint : déjà là, on le déplace ; sinon il arrive
+        async inviter(id, spec, { x, z, ry = 0, pose }) {
+            const D = decor; let a = D.acteurs.find(q => q.id === id);
+            if (a) a.avant = { x: a.objet.position.x, z: a.objet.position.z, angle: a.angle }; else { a = await creerActeur(spec); if (D !== decor) return null; a.id = id; a.passager = true; D.g.add(a.objet); D.acteurs.push(a); }
+            a.but = null; a.occupe = true; a.objet.position.set(x, 0, z); a.angle = a.objet.rotation.y = ry * Math.PI / 180; if (pose) { geste(a, pose, 1e9); a.poids = 1; } return a;
+        },
+        liberer(a) {
+            if (!decor || !a) return; a.geste = null; a.poids = 0; a.occupe = false; a.corps.rotation.x = 0;
+            if (a.passager) { a.objet.removeFromParent(); const i = decor.acteurs.indexOf(a); if (i >= 0) decor.acteurs.splice(i, 1); } else if (a.avant) { a.objet.position.set(a.avant.x, 0, a.avant.z); a.angle = a.objet.rotation.y = a.avant.angle; a.avant = null; }
+        },
+        objet: (id, o) => poser(decor, id, Object.assign({ k: M }, o)).catch(() => null),
+        oter(g) { if (!g) return; g.removeFromParent(); const i = decor ? decor.solides.indexOf(g) : -1; if (i >= 0) decor.solides.splice(i, 1); },
         // Change la tenue sans recharger le décor
         async rhabiller() {
             if (!perso || !jeu) return;

@@ -26,7 +26,7 @@ window.REGLAGES_TELEPHONE = {
     // g3 : un ami, fam, amour, manager, r:Nom : un rival, fan
     const R_DE = { fam: 'family', amour: 'partner', manager: 'manager' };
     const contact = q => /^g\d/.test(q) ? Monde.contacts()[+q.slice(1)] : null;
-    const nom = q => q === 'grp' ? L('La bande', 'The gang', 'A galera', 'Die Clique') : /^[sf]:/.test(q) ? Reseau.nom(q) : q === 'moi' ? p().name : contact(q) ? contact(q).n : q.startsWith('r:') ? q.slice(2) : q === 'fan' ? 'Fan n°1' : q === 'fam' ? L('Famille', 'Family', 'Família', 'Familie') : p().relations[R_DE[q]].name || '';
+    const nom = q => q === 'grp' ? L('La bande', 'The gang', 'A galera', 'Die Clique') : /^[sfm]:/.test(q) ? Reseau.nom(q) : q === 'moi' ? p().name : contact(q) ? contact(q).n : q.startsWith('r:') ? q.slice(2) : q === 'fan' ? 'Fan n°1' : q === 'fam' ? L('Famille', 'Family', 'Família', 'Familie') : p().relations[R_DE[q]].name || '';
     const tete = q => q === 'moi' ? `<img class="t-tete" src="${p().avatarUrl || Monde.VIDE}" alt="">` : q === 'grp' ? '<i class="t-tete">🎉</i>' : `<img class="t-tete" data-qui="${proteger(q)}" src="${Monde.VIDE}" alt="">`;
     function visages() { $('tel').querySelectorAll('img[data-qui]').forEach(e => { const q = e.dataset.qui; delete e.dataset.qui; Stage3D.portrait(Reseau.spec(q)).then(u => { if (u) e.src = u; }); }); Reseau.developper($('tel-corps')); }
 
@@ -34,14 +34,14 @@ window.REGLAGES_TELEPHONE = {
     const gainFans = k => Math.max(1, Math.round(k * (3 + p().fans * R.fans) * 3e6 / (3e6 + p().fans)));
     // o : ami, moral, social, inspi, forme, buzz, fans (en « publications »), pieces
     function gagner(o, q) {
-        const fx = [], b = S().besoins, c = q && contact(q), rel = q && p().relations[R_DE[q]];
+        Createur.points(o); const fx = [], b = S().besoins, c = q && contact(q), rel = q && p().relations[R_DE[q]];
         if (o.ami && c) { c.ami = Math.max(1, borne(c.ami + o.ami)); c.semaine = S().tours; fx.push(`👥${o.ami > 0 ? '+' : '−'}${Math.abs(o.ami)}`); }
         if (o.ami && q === 'grp') { Monde.contacts().forEach(x => { if (x.ami > 0) x.ami = Math.max(1, borne(x.ami + o.ami)); }); fx.push(`👥+${o.ami}`); }
         if (o.ami && rel) { rel.affection = borne(rel.affection + o.ami); fx.push(`❤️${o.ami > 0 ? '+' : '−'}${Math.abs(o.ami)}`); }
         if (o.ami && Reseau.celebre(q)) fx.push(Reseau.lier(q, o.ami));
         [['moral', '😊'], ['social', '💬'], ['inspi', '💡'], ['forme', '💪']].forEach(([k, ic]) => { if (o[k]) { b[k] = borne(b[k] + o[k]); fx.push(`${ic}+${o[k]}`); } });
         if (o.buzz) { p().buzz += o.buzz; fx.push(`🔥+${o.buzz}`); }
-        if (o.fans) { const t = T(), n = gainFans(o.fans * ((t.uf || 0) > R.fansParJour ? .2 : 1)); t.uf = (t.uf || 0) + o.fans; p().fans += n; fx.push(`⭐+${nbCourt(n)}`); }
+        if (o.fans) { const t = T(), n = gainFans(o.fans * Mobiles.photo() * ((t.uf || 0) > R.fansParJour ? .2 : 1)); t.uf = (t.uf || 0) + o.fans; p().fans += n; fx.push(`⭐+${nbCourt(n)}`); }
         if (o.pieces) { S().pieces += o.pieces; fx.push(`🪙+${o.pieces}`); }
         if (fx.length) notify(fx.join('  '), 'success');
         updateUI(); sauver();
@@ -56,21 +56,22 @@ window.REGLAGES_TELEPHONE = {
     // classe : 'vide' laisse voir la scène 3D à travers l'écran
     function ecran(titre, html, classe = '') {
         const t = $('tel');
-        t.className = 'show ' + classe; t.style.background = ici === 'accueil' ? FONDS[T().fond] : '';
+        t.className = 'show ' + classe + Mobiles.classe(); t.style.background = ici === 'accueil' ? Catalogue.fondTel() || (T().fond ? FONDS[T().fond] : Mobiles.papier() || FONDS[0]) : '';
         document.querySelector('.app-container').classList.toggle('en-photo', classe.includes('vide'));
-        $('tel-heure').textContent = Temps.texte();
+        $('tel-heure').textContent = Temps.texte(); Batterie.icone();
         $('tel-titre').innerHTML = titre;
         $('tel-corps').innerHTML = html.replace(/ (?=[?!])/g, '\u00a0');
         $('tel-corps').scrollTop = 0;
         visages();
     }
     function aller_(nomEcran, ...args) {
+        if (nomEcran !== 'eteint' && !Batterie.peut()) nomEcran = 'eteint', args = [];
         quitter();
         if (!ouvert) { Monde.fermer(); ouvert = true; }
-        ici = nomEcran;
+        ici = nomEcran; document.querySelectorAll('.v-panneau').forEach(e => e.remove());
         pile = pile.filter(x => x[0] !== nomEcran); pile.push([nomEcran, args]);
         if (nomEcran === 'accueil') pile = [['accueil', []]];
-        ECRANS[nomEcran](...args);
+        ECRANS[nomEcran](...args); Parcours.arrivee('tel:' + nomEcran);
     }
     function quitter() { if (arret) { const f = arret; arret = null; f(); } enJeu = false; }
     function retour() { pile.pop(); const x = pile.pop(); x ? aller_(x[0], ...x[1]) : aller_('accueil'); }
@@ -78,32 +79,32 @@ window.REGLAGES_TELEPHONE = {
         if (!ouvert) return;
         quitter(); ouvert = false; pile = []; ici = '';
         $('tel').className = ''; Reseau.ranger(); document.querySelector('.app-container').classList.remove('en-photo');
-        badge();
+        badge(); Batterie.rangement();
     }
     function ouvrir(e, ...args) {
         if (!pret() || Monde.occupe() || cinema) return;
-        tic(); aller_(e || 'accueil', ...args);
+        tic(); if (!Batterie.peut()) return aller_('eteint'); aller_(e || 'accueil', ...args);
     }
 
     // ───────── ACCUEIL ─────────
     const nonLusMsg = () => Object.values(T().conv).filter(c => c.non).length;
     const parus = () => T().fil.filter(x => !x.h && x.t <= now()).sort((a, b) => b.t - a.t);
     const comVus = x => (x.com || []).filter(c => x.t + c.a <= now());
-    const nonLusVibz = () => Reseau.nouvelles() + parus().reduce((s, x) => s + (x.qui === 'moi' ? comVus(x).filter(c => !c.v).length : 0), 0);
-    const nonLus = () => nonLusMsg() + nonLusVibz();
+    const nonLusVibz = () => Createur.enAttente() + Buzz.enAttente() + Reseau.nouvelles() + parus().reduce((s, x) => s + (x.qui === 'moi' ? comVus(x).filter(c => !c.v).length : 0), 0);
+    const nonLus = () => nonLusMsg() + nonLusVibz() + Showbiz.enAttente() + Carriere.enAttente() + Medias.enAttente('z') + Medias.enAttente('o');
     function badge() { const e = $('tel-badge'); if (!e) return; const n = pret() ? nonLus() : 0; e.textContent = n; e.hidden = !n; }
     ECRANS.accueil = () => {
         const n = (v, c) => v ? `<u>${v}</u>` : '', APPS = [
             ['📸', 'Vibz', '#E23B2E', `Telephone.va('vibz')`, nonLusVibz()], ['💬', L('Messages', 'Messages', 'Mensagens', 'Chats'), '#12804F', `Telephone.va('messages')`, nonLusMsg()], ['📷', L('Photo', 'Camera', 'Câmera', 'Kamera'), '#51666E', `Telephone.va('photo')`],
-            ['🎮', L('Jeux', 'Games', 'Jogos', 'Spiele'), '#8A5BD6', `Telephone.va('jeux')`], ['🏆', L('Artistes', 'Artists', 'Artistas', 'Charts'), '#C98A00', `Telephone.va('artistes')`], ['📰', L('Actus', 'News', 'Notícias', 'News'), '#1767B3', `Telephone.va('actus')`, T().actus.filter(a => !a.v).length],
-            ['🎵', L('Mes sons', 'My songs', 'Músicas', 'Songs'), '#C2541B', 'Monde.sons()'], ['🏦', L('Banque', 'Bank', 'Banco', 'Bank'), '#0E6B62', `Telephone.va('banque')`], ['📞', L('Appels', 'Calls', 'Ligar', 'Anrufe'), '#2E9E5B', 'Monde.amis()'],
-            ['📅', L('Agenda', 'Calendar', 'Agenda', 'Kalender'), '#B0413E', 'Temps.calendrier()'], ['🗺️', L('Plan', 'Map', 'Mapa', 'Karte'), '#3B7D9E', 'Monde.plan()'], ['🎬', L('Films', 'Films', 'Filmes', 'Filme'), '#7A1B2B', `Telephone.va('films')`]];
+            ['🎮', L('Jeux', 'Games', 'Jogos', 'Spiele'), '#8A5BD6', `Telephone.va('jeux')`], ...(window.EnLigne && EnLigne.dispo() ? [['🌐', L('Vrais joueurs', 'Real players', 'Jogadores reais', 'Echte Spieler'), '#1767B3', `Telephone.va('enligne')`, EnLigne.nouveautes()]] : []), ['💼', L('Travail', 'Work', 'Trabalho', 'Arbeit'), '#7A4A21', `Metiers.liste()`], ['💄', L('Beauté', 'Beauty', 'Beleza', 'Beauty'), '#D6246E', `Telephone.va('beaute')`], ['🏆', L('Artistes', 'Artists', 'Artistas', 'Charts'), '#C98A00', `Telephone.va('artistes')`], ['📰', L('Actus', 'News', 'Notícias', 'News'), '#1767B3', `Telephone.va('actus')`, T().actus.filter(a => !a.v).length],
+            ['🎵', L('Mes sons', 'My songs', 'Músicas', 'Songs'), '#C2541B', 'Monde.sons()'], ['▶️', 'Zyeuto', '#D8342B', `Telephone.va('zyeuto')`, Medias.enAttente('z')], ['🎧', 'Oreillo', '#0F8F6A', `Telephone.va('oreillo')`, Medias.enAttente('o')], ['📺', L('Télé', 'TV', 'TV', 'Fernsehen'), '#2B2060', `Telephone.va('tele')`], ['🏦', L('Banque', 'Bank', 'Banco', 'Bank'), '#0E6B62', `Telephone.va('banque')`], ['📞', L('Appels', 'Calls', 'Ligar', 'Anrufe'), '#2E9E5B', 'Monde.amis()'],
+            ['📅', L('Agenda', 'Calendar', 'Agenda', 'Kalender'), '#B0413E', 'Temps.calendrier()'], ['🗺️', L('Plan', 'Map', 'Mapa', 'Karte'), '#3B7D9E', 'Monde.plan()'], ['🎬', L('Films', 'Films', 'Filmes', 'Filme'), '#7A1B2B', `Telephone.va('films')`], ['✨', 'Showbiz', '#4A1533', `Telephone.va('showbiz')`, Showbiz.enAttente()], ['🎼', L('Carrière', 'Career', 'Carreira', 'Karriere'), '#0B4A3E', `Telephone.va('carriere')`, Carriere.enAttente()], ['🗣️', L('Langue', 'Language', 'Idioma', 'Sprache'), '#2D5564', 'Langues.changer()'], ['📱', L('Téléphones', 'Phones', 'Celulares', 'Handys'), '#24355F', `Telephone.va('mobiles')`]].concat(Magasin.accueil());
         const dernier = Object.entries(T().conv).find(([, c]) => c.non);
-        ecran('', `<div class="t-horloge"><b id="tel-grande">${Temps.texte()}</b><span>${L('Jour', 'Day', 'Dia', 'Tag')} ${Temps.jour()}</span><button class="t-fond" onclick="Telephone.fond()" aria-label="${L('Changer le fond', 'Change wallpaper', 'Mudar fundo', 'Hintergrund')}">🎨</button></div>
+        ecran('', `<div class="t-horloge"><b id="tel-grande">${Temps.texte()}</b><span>${Temps.date()}</span><button class="t-fond" onclick="Telephone.fond()" aria-label="${L('Changer le fond', 'Change wallpaper', 'Mudar fundo', 'Hintergrund')}">🎨</button></div>
             ${dernier ? `<button class="t-notif" onclick="Telephone.va('conv','${proteger(dernier[0])}')">${tete(dernier[0])}<span><b>${proteger(nom(dernier[0]))}</b>${dire(dernier[1].l[dernier[1].l.length - 1].t)}</span></button>` : ''}
-            <div class="t-apps">${APPS.map(a => `<button onclick="${a[3]}"><i style="background:${a[2]}">${a[0]}${n(a[4])}</i>${a[1]}</button>`).join('')}</div>`, 'accueil');
+            ${Mobiles.widgets()}<div class="t-apps">${APPS.map(a => `<button onclick="${proteger(a[3].startsWith('Telephone.va') ? `Mobiles.attendre(()=>${a[3]})` : a[3])}"><i style="background:${a[2]}">${a[0]}${n(a[4])}</i>${a[1]}</button>`).join('')}</div>`, 'accueil');
     };
-    function fond() { T().fond = (T().fond + 1) % FONDS.length; sauver(); aller_('accueil'); }
+    const fond = () => Catalogue.telephone();
 
     // ───────── VIBZ, LE RÉSEAU ─────────
     // La tendance change chaque jour : publier dessus fait bien plus parler
@@ -121,23 +122,23 @@ window.REGLAGES_TELEPHONE = {
     const FILTRES = ['none', 'saturate(1.6) contrast(1.05)', 'sepia(.55) saturate(1.3)', 'grayscale(1) contrast(1.15)', 'hue-rotate(-25deg) saturate(1.4)'];
 
     const aimes = x => Math.floor(x.cible * (1 - Math.exp(-(now() - x.t + 2) / 160))) + (x.aime ? 1 : 0);
-    const ilya = x => { const m = Math.max(0, now() - x.t); return m < 60 ? `${Math.floor(m)} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} ${L('j', 'd', 'd', 'T.')}`; };
-    const image = x => x.img ? `<img class="t-photo" style="filter:${FILTRES[x.f || 0]}" src="${x.img}" alt="">` : Reseau.image(x.sc || 'scene', x.qui, { avec: x.avec });
+    const ilya = x => { const m = Math.max(0, now() - x.t); return m < 60 ? Langues.temps(Math.floor(m)) : m < 1440 ? Langues.temps(Math.floor(m / 60), 1) : `${Math.floor(m / 1440)} ${L('j', 'd', 'd', 'T.')}`; };
+    const image = x => x.mot ? '' : x.img ? `<img class="t-photo" style="filter:${FILTRES[x.f || 0]}" src="${x.img}" alt="">` : Reseau.image(x.sc || 'scene', x.sujet || x.qui, { avec: x.avec });
     // Sous une photo : quelques fans, toujours les mêmes pour une même photo
     const foule = (x, n) => Array.from({ length: n }, (_, i) => 'f:' + (1 + (Math.floor(x.t) * 7 + i * 37 + x.cible) % 900));
     const lui = (q, t, c = '') => `<p class="${c}"><b onclick="Telephone.va('profil','${proteger(q)}')">${proteger(nom(q))}${Reseau.badge(q)}</b> ${t}</p>`;
     function post(x) {
-        const i = T().fil.indexOf(x), moi = x.qui === 'moi', rival = x.qui.startsWith('r:'), star = x.qui.startsWith('s:'), n = aimes(x), q = proteger(x.qui);
+        const i = T().fil.indexOf(x), moi = x.qui === 'moi', media = x.qui.startsWith('m:'), rival = x.qui.startsWith('r:'), star = x.qui.startsWith('s:'), n = aimes(x), q = proteger(x.qui);
         const deux = moi ? ['', ''] : star ? [L('Bravo 👏', 'Bravo 👏', 'Parabéns 👏', 'Bravo 👏'), L('Question 🙋', 'Question 🙋', 'Pergunta 🙋', 'Frage 🙋')] : [L('Bravo 👏', 'Bravo 👏', 'Parabéns 👏', 'Bravo 👏'), L('Taquiner 😜', 'Tease 😜', 'Zoar 😜', 'Necken 😜')];
-        return `<article class="t-post"><header><button class="t-qui" onclick="Telephone.va('profil','${q}')">${tete(x.qui)}<span><b>${proteger(nom(x.qui))}${Reseau.badge(x.qui)}${x.avec ? ` & ${proteger(nom(x.avec))}` : rival ? ' 🎤' : ''}</b><small>${ilya(x)}</small></span></button>${moi || Reseau.suivi(x.qui) ? '' : Reseau.bouton(x.qui)}</header>${image(x)}
-            <div class="t-barre"><button class="${x.aime ? 'is-on' : ''}" ${moi ? 'disabled' : `onclick="Telephone.aimer(${i})"`} aria-label="J’aime">${x.aime || moi ? '❤️' : '🤍'} <b data-aime="${i}">${nbCourt(n)}</b></button>${Social.partage(x, i)}<p>${dire(x.txt)}</p></div>${Social.sondage(x, i)}${Social.defi(x)}
+        return `<article class="t-post ${x.mot ? 'mot' : ''} ${x.af ? 'chaud' : ''}"><header><button class="t-qui" onclick="Telephone.va('profil','${q}')">${tete(x.qui)}<span><b>${proteger(nom(x.qui))}${Reseau.badge(x.qui)}${x.avec && !x.sujet ? ` & ${proteger(nom(x.avec))}` : rival ? ' 🎤' : ''}</b><small>${ilya(x)}${Vibz.sous(x)}</small></span></button>${moi || Reseau.suivi(x.qui) ? '' : Reseau.bouton(x.qui)}${Vibz.plus(x)}</header>${Vibz.media(x, image(x))}
+            <div class="t-barre"><button class="${x.aime ? 'is-on' : ''}" ${moi ? 'disabled' : `onclick="Telephone.aimer(${i})"`} aria-label="J’aime">${x.aime || moi ? '❤️' : '🤍'} <b data-aime="${i}">${nbCourt(n)}</b></button>${Vibz.outils(x)}<p>${x.pensee !== undefined ? '' : dire(x.txt)}</p></div>${Vibz.tags(x)}${Social.sondage(x, i)}${Social.defi(x)}${Buzz.bloc(x)}
             ${n > 3 ? `<div class="t-aime">${foule(x, 3).map(tete).join('')}<small>${L('Aimé par', 'Liked by', 'Curtido por', 'Gefällt')} <b>${nom(foule(x, 1)[0])}</b> ${L('et d’autres', 'and others', 'e outros', 'und anderen')}</small></div>` : ''}
             ${moi ? comVus(x).map(c => { const k = x.com.indexOf(c); c.v = 1; return `<div class="t-com">${c.q ? lui(c.q, dire(c.t)) : `<p><b>${c.n}</b> ${dire(c.t)}</p>`}${c.r ? `<p class="moi"><b>${proteger(p().name)}</b> ${c.r}</p>${c.s ? `<p><b>${c.n}</b> ${dire(c.s)}</p>` : ''}` : `<span><button onclick="Telephone.repondreCom(${i},${k},0)">${L('Merci ❤️', 'Thanks ❤️', 'Valeu ❤️', 'Danke ❤️')}</button><button onclick="Telephone.repondreCom(${i},${k},1)">${L('Blague 😂', 'Joke 😂', 'Piada 😂', 'Witz 😂')}</button></span>`}</div>`; }).join('')
-                : `<div class="t-com">${x.cible > 60 ? foule(x, 5).slice(3).map((f, k) => lui(f, dire(ADMIRE[(x.cible + k * 3) % ADMIRE.length]))).join('') : ''}${x.dit ? `<p class="moi"><b>${proteger(p().name)}</b> ${x.dit}</p>${x.rep ? lui(x.qui, dire(x.rep)) : ''}` : `<span><button onclick="Telephone.commenter(${i},0)">${deux[0]}</button><button onclick="Telephone.commenter(${i},1)">${deux[1]}</button></span>`}</div>`}</article>`;
+                : `<div class="t-com">${x.cible > 60 ? foule(x, 5).slice(3).map((f, k) => lui(f, dire(ADMIRE[(x.cible + k * 3) % ADMIRE.length]))).join('') : ''}${media || (x.af && !x.dit) ? '' : x.dit ? `<p class="moi"><b>${proteger(p().name)}</b> ${x.dit}</p>${x.rep ? lui(x.qui, dire(x.rep)) : ''}` : `<span><button onclick="Telephone.commenter(${i},0)">${deux[0]}</button><button onclick="Telephone.commenter(${i},1)">${deux[1]}</button></span>`}${x.mot ? '' : Vibz.tous(x)}</div>`}${Vibz.pied(x)}</article>`;
     }
     const ADMIRE = [['Trop beau 😍', 'So nice 😍', 'Que lindo 😍', 'So schön 😍'], ['Je veux y aller !', 'I want to go!', 'Quero ir também!', 'Da will ich hin!'], ['😂😂😂', '😂😂😂', '😂😂😂', '😂😂😂'], ['Quelle énergie !', 'What energy!', 'Que energia!', 'Was für Energie!'], ['Premier commentaire !', 'First comment!', 'Primeiro comentário!', 'Erster!'], ['On t’aime ici ❤️', 'We love you here ❤️', 'Aqui te amamos ❤️', 'Wir lieben dich ❤️'], ['Encore, encore !', 'More, more!', 'Mais, mais!', 'Mehr, mehr!'], ['Je mets ça en fond d’écran', 'New wallpaper for me', 'Vai virar meu fundo de tela', 'Mein neues Hintergrundbild']];
     const commentaires = n => Reseau.proches(Reseau.public(n + Math.min(5, Math.floor(Math.log10(p().fans + 1))))).map((q, i) => { const m = i === 1 || (i === 3 && Math.random() < .3) ? 1 : 0; return { a: 6 + i * 20 + Math.random() * 12, q, n: nom(q), t: au(m ? RALEURS : GENTILS), m }; });
-    const redessiner = () => { const z = $('tel-corps'), y = z.scrollTop; ECRANS[ici](...(pile[pile.length - 1] || [0, []])[1]); z.scrollTop = y; };
+    const redessiner = () => { if (!ECRANS[ici]) return; const z = $('tel-corps'), y = z.scrollTop; ECRANS[ici](...(pile[pile.length - 1] || [0, []])[1]); z.scrollTop = y; };
     function aimer(i) {
         const x = T().fil[i]; if (x.aime) return;
         x.aime = 1;
@@ -203,7 +204,7 @@ window.REGLAGES_TELEPHONE = {
         pile = pile.filter(e => e[0] === 'accueil'); aller_('vibz');
     }
     // Garde tes dix dernières photos et les plus récentes des autres
-    function ranger() { const l = T().fil.sort((a, b) => a.t - b.t); [[x => x.qui === 'moi', 10], [x => x.qui !== 'moi', 40]].forEach(([de, max]) => { while (l.filter(de).length > max) l.splice(l.findIndex(de), 1); }); }
+    function ranger() { const l = T().fil.sort((a, b) => a.t - b.t); [[x => x.qui === 'moi', 10], [x => x.qui !== 'moi', 75]].forEach(([de, max]) => { while (l.filter(de).length > max) l.splice(l.findIndex(de), 1); }); }
 
     // ───────── APPAREIL PHOTO ─────────
     let selfie = true;
@@ -256,7 +257,7 @@ window.REGLAGES_TELEPHONE = {
             if (posees < 3 && s > 3 + posees * 6.5) {
                 const q = qs[posees++], z = $('t-question');
                 z.innerHTML = `<p>💬 ${L(...q[0])}</p><button>${L(...q[1])}</button><button>${L(...q[2])}</button>`;
-                z.querySelectorAll('button').forEach((b, i) => b.onclick = () => { z.innerHTML = ''; plus(5); dit(proteger(p().name), b.textContent); dit('@' + au(PSEUDOS), i ? '🥹❤️' : '😂😂'); if (m) Stage3D.jouer(m, 'parle', 1.5); });
+                z.querySelectorAll('button').forEach((b, i) => b.onclick = () => { z.innerHTML = ''; plus(5); dit(proteger(p().name), Icones.texte(b)); dit('@' + au(PSEUDOS), i ? '🥹❤️' : '😂😂'); if (m) Stage3D.jouer(m, 'parle', 1.5); });
             }
             if (s >= R.dureeDirect) finir();
         }, 200)];
@@ -273,6 +274,34 @@ window.REGLAGES_TELEPHONE = {
     // ───────── MESSAGES ─────────
     // [id, pour qui, condition, message, [réponse, effets, suite] × 3]
     const SCENES = [
+        ['cheznous', 'g', () => !Temps.nuit(), ['J’ai refait ma déco. Tu viens voir ?', 'I redecorated. Come and see?', 'Mudei a decoração. Vem ver?', 'Ich hab umdekoriert. Willst du’s sehen?'], [
+            [['J’arrive !', 'On my way!', 'Tô indo!', 'Bin unterwegs!'], { ami: 6, chez: 1 }, ['Enlève tes chaussures en entrant !', 'Shoes off at the door!', 'Tira o sapato na entrada!', 'Schuhe aus an der Tür!']],
+            [['Envoie une photo d’abord', 'Send a photo first', 'Manda uma foto antes', 'Schick erst ein Foto'], { ami: 3, inspi: 4 }, ['Trop flou. Il faut venir.', 'Too blurry. You have to come.', 'Saiu tremida. Tem que vir.', 'Zu unscharf. Du musst kommen.']],
+            [['Tu as gardé le canapé ?', 'Did you keep the sofa?', 'Ficou com o sofá?', 'Hast du das Sofa behalten?'], { ami: 4, moral: 4 }, ['Le canapé fait partie de la famille.', 'The sofa is family.', 'O sofá é da família.', 'Das Sofa gehört zur Familie.']]]],
+        ['gateaurate', 'g', () => !Temps.nuit(), ['J’ai fait un gâteau. Il est… penché. Tu viens goûter ?', 'I baked a cake. It is… leaning. Come and try it?', 'Fiz um bolo. Está… torto. Vem provar?', 'Ich hab Kuchen gebacken. Er ist… schief. Probierst du?'], [
+            [['Penché, c’est meilleur', 'Leaning tastes better', 'Torto é mais gostoso', 'Schief schmeckt besser'], { ami: 7, chez: 1 }, ['Je sors les cuillères !', 'Getting the spoons!', 'Vou pegar as colheres!', 'Ich hol die Löffel!']],
+            [['Tourne la tête, il est droit', 'Tilt your head, it’s straight', 'Vira a cabeça, fica reto', 'Kopf schief halten, dann ist er gerade'], { ami: 5, moral: 6 }, ['Génie. Vraiment.', 'Genius. Truly.', 'Gênio. Sério.', 'Genial. Wirklich.']],
+            [['Mets-le sur Vibz !', 'Post it on Vibz!', 'Posta no Vibz!', 'Stell ihn auf Vibz!'], { ami: 4, buzz: 3 }, ['4 000 j’aime. Pour un gâteau.', '4,000 likes. For a cake.', '4 mil curtidas. Por um bolo.', '4.000 Likes. Für einen Kuchen.']]]],
+        ['clashami', 'g', () => (T().palmares || {}).v > 0, ['J’ai lu ton clash sur Vibz. J’ai ri dans le bus.', 'I read your Vibz clash. I laughed on the bus.', 'Li seu duelo no Vibz. Ri no ônibus.', 'Hab deinen Vibz-Clash gelesen. Hab im Bus gelacht.'], [
+            [['Le chauffeur aussi ?', 'Did the driver laugh too?', 'O motorista riu também?', 'Der Fahrer auch?'], { ami: 6, moral: 5 }, ['Il a raté deux arrêts.', 'He missed two stops.', 'Ele perdeu dois pontos.', 'Er hat zwei Haltestellen verpasst.']],
+            [['Aide-moi pour le prochain', 'Help me with the next one', 'Me ajuda no próximo', 'Hilf mir beim nächsten'], { ami: 7, inspi: 8 }, ['J’ai déjà un cahier plein.', 'I already have a full notebook.', 'Já tenho um caderno cheio.', 'Ich hab schon ein volles Heft.']],
+            [['On reste gentils, hein', 'We keep it kind, right', 'Sempre com carinho, né', 'Aber immer nett bleiben'], { ami: 5, social: 6 }, ['Toujours. Gentils et drôles.', 'Always. Kind and funny.', 'Sempre. Gentis e engraçados.', 'Immer. Nett und lustig.']]]],
+        ['groupe_fete', 'grp', null, ['On fait quoi ce week-end ? Votez !', 'What are we doing this weekend? Vote!', 'O que vamos fazer no fim de semana? Votem!', 'Was machen wir am Wochenende? Abstimmen!'], [
+            [['Concert dans le jardin', 'A garden concert', 'Show no jardim', 'Konzert im Garten'], { ami: 6, inspi: 8 }, ['Les voisins sont prévenus. Ils apportent des chaises.', 'The neighbours know. They are bringing chairs.', 'Os vizinhos já sabem. Vão levar cadeiras.', 'Die Nachbarn wissen Bescheid. Sie bringen Stühle.']],
+            [['Tournoi de ping-pong', 'Ping-pong tournament', 'Torneio de pingue-pongue', 'Tischtennis-Turnier'], { ami: 6, forme: 6 }, ['Je suis déjà en finale. Dans ma tête.', 'I am already in the final. In my head.', 'Já estou na final. Na minha cabeça.', 'Ich bin schon im Finale. Im Kopf.']],
+            [['Sieste collective', 'Group nap', 'Soneca coletiva', 'Gruppen-Nickerchen'], { ami: 5, moral: 10 }, ['Adopté à l’unanimité. Zzz.', 'Passed unanimously. Zzz.', 'Aprovado por unanimidade. Zzz.', 'Einstimmig angenommen. Zzz.']]]],
+        ['maison_fam', 'fam', () => S().residence || S().maison > 1, ['On a vu ta nouvelle maison. Ton grand-père cherche déjà sa chambre.', 'We saw your new home. Grandpa is already picking his room.', 'Vimos sua casa nova. O vovô já está escolhendo o quarto.', 'Wir haben dein neues Zuhause gesehen. Opa sucht sich schon ein Zimmer aus.'], [
+            [['Il a la plus belle !', 'He gets the best one!', 'Ele fica com o melhor!', 'Er bekommt das schönste!'], { ami: 9, moral: 6 }, ['Il fait sa valise. On ne peut plus l’arrêter.', 'He is packing. We cannot stop him.', 'Ele já fez a mala. Ninguém segura.', 'Er packt schon. Nicht mehr aufzuhalten.']],
+            [['Venez tous dimanche', 'Everyone come on Sunday', 'Venham todos no domingo', 'Kommt alle am Sonntag'], { ami: 8, social: 10 }, ['On sera vingt-trois. Prévois du riz.', 'There will be twenty-three of us. Plan for rice.', 'Seremos vinte e três. Prepara o arroz.', 'Wir sind dreiundzwanzig. Koch genug Reis.']],
+            [['Il ronfle, non ?', 'Doesn’t he snore?', 'Ele ronca, né?', 'Schnarcht er nicht?'], { ami: 4, moral: 8 }, ['En rythme. C’est presque de la musique.', 'On the beat. It is almost music.', 'No ritmo. É quase música.', 'Im Takt. Das ist fast Musik.']]]],
+        ['buzzmanager', 'manager', null, ['Vibz s’agite autour de ton nom. On fait quoi ?', 'Vibz is buzzing about you. What do we do?', 'O Vibz está falando de você. O que fazemos?', 'Auf Vibz ist dein Name Thema. Was machen wir?'], [
+            [['On répond avec humour', 'We answer with humour', 'Respondemos com humor', 'Mit Humor antworten'], { ami: 6, buzz: 5 }, ['Parfait. Le public adore quand tu ris.', 'Perfect. The crowd loves it when you laugh.', 'Perfeito. O público ama quando você ri.', 'Perfekt. Das Publikum liebt dein Lachen.']],
+            [['On sort un son', 'We release a song', 'Lançamos uma música', 'Wir bringen einen Song raus'], { ami: 5, inspi: 12 }, ['La meilleure réponse. Au studio !', 'The best answer. To the studio!', 'A melhor resposta. Pro estúdio!', 'Die beste Antwort. Ab ins Studio!']],
+            [['On mange, on voit après', 'We eat, then we see', 'Vamos comer, depois a gente vê', 'Erst essen, dann sehen'], { ami: 5, moral: 8 }, ['C’est pour ça que je travaille avec toi.', 'This is why I work with you.', 'É por isso que trabalho com você.', 'Genau deshalb arbeite ich mit dir.']]]],
+        ['tenuefan', 'abo', null, ['J’ai cousu ta tenue pour mon hamster. Il refuse de l’enlever.', 'I sewed your outfit for my hamster. He won’t take it off.', 'Costurei sua roupa pro meu hamster. Ele não quer tirar.', 'Ich hab dein Outfit für meinen Hamster genäht. Er zieht es nicht mehr aus.'], [
+            [['Une photo, tout de suite !', 'A photo, right now!', 'Uma foto, agora!', 'Ein Foto, sofort!'], { fans: .6, buzz: 2 }, ['Il pose mieux que moi.', 'He poses better than me.', 'Ele posa melhor que eu.', 'Er posiert besser als ich.']],
+            [['Il chante aussi ?', 'Does he sing too?', 'Ele também canta?', 'Singt er auch?'], { fans: .5, moral: 6 }, ['Seulement la nuit. Dans sa roue.', 'Only at night. In his wheel.', 'Só de noite. Na rodinha.', 'Nur nachts. In seinem Rad.']],
+            [['Embauché pour le clip', 'Hired for the video', 'Contratado pro clipe', 'Fürs Video engagiert'], { fans: .8, inspi: 5 }, ['Il demande des graines. Beaucoup.', 'He wants seeds. Lots of them.', 'Ele quer sementes. Muitas.', 'Er verlangt Körner. Viele.']]]],
         ['repas', 'g', null, ['J’ai brûlé mon repas… Tu manges quoi, toi ?', 'I burnt my meal… What are you eating?', 'Queimei minha comida… O que você vai comer?', 'Mein Essen ist verbrannt… Was isst du?'], [
             [['Viens manger chez moi !', 'Come eat at mine!', 'Vem comer aqui!', 'Komm zu mir essen!'], { ami: 8, invite: 1 }, ['J’arrive avec ma cuillère !', 'Coming with my spoon!', 'Chego com minha colher!', 'Ich komme mit meinem Löffel!']],
             [['Des pâtes. Encore.', 'Pasta. Again.', 'Macarrão. De novo.', 'Nudeln. Schon wieder.'], { ami: 4, moral: 3 }, ['La vie d’artiste 😂', 'The artist life 😂', 'Vida de artista 😂', 'Künstlerleben 😂']],
@@ -353,6 +382,8 @@ window.REGLAGES_TELEPHONE = {
         notify(`💬 ${nom(q)}`); son_(880, .1); son_(1175, .15, .12);
         const b = $('nav-amis'); b.classList.remove('sonne'); void b.offsetWidth; b.classList.add('sonne');
     }
+    // Un message sans réponse attendue (les remarques des amis, voir showbiz.js)
+    function recevoirTexte(q, t) { const c = conv(q); ecrit(c, t, false, de(c, 0)); c.non = 1; c.le = now(); badge(); }
     ECRANS.messages = () => {
         const cles = Object.keys(T().conv).filter(q => nom(q));
         Monde.contacts().forEach((c, i) => { if (c.ami > 0 && !cles.includes('g' + i)) cles.push('g' + i); });
@@ -372,6 +403,7 @@ window.REGLAGES_TELEPHONE = {
             if (/^[sfg]:?/.test(q) && q !== 'grp') act.push(['profil', `📸 ${L('Voir son profil', 'See profile', 'Ver perfil', 'Profil ansehen')}`]);
             if (q !== 'fan' && q !== 'grp') act.push(...Social.sujets(q, c));
             if (q !== 'fan' && q !== 'grp' && !q.startsWith('r:')) act.push([c.salut === S().tours ? '' : 'salut', `👋 ${L('Coucou !', 'Hey!', 'Oi!', 'Hey!')}`], [c.blague === S().tours ? '' : 'blague', `😂 ${L('Blague', 'Joke', 'Piada', 'Witz')}`]);
+            if (g && Decor.ouvert(i)) act.push(['chez', `🏘️ ${L('Aller chez {lui}', 'Visit {lui}', 'Visitar {lui}', '{lui} besuchen').replace('{lui}', g.n)}`]);
             if (g) act.push(['jeu', `🎮 ${L('Jouer', 'Play', 'Jogar', 'Spielen')}`]);
             if (g && S().invite === i) act.push(['maison', `🏠 ${L('Rentrer', 'Go home', 'Ir pra casa', 'Nach Hause')}`]); else if (g && g.ami >= 50) act.push(['inviter', `🏠 ${L('Inviter', 'Invite', 'Convidar', 'Einladen')}`]);
         }
@@ -389,6 +421,7 @@ window.REGLAGES_TELEPHONE = {
         const [txt, fx, rep] = s[4][k], g = contact(q);
         c.q = ''; ecrit(c, txt, true); T().rep++;
         suite(q, rep, () => {
+            if (fx.chez && g) setTimeout(() => { if (ouvert && ici === 'conv') { g.ami = Math.max(10, g.ami); fermer(); Decor.chez(+q.slice(1)); } }, 1500);
             if (fx.invite && (g || q === 'grp')) S().invite = +(g ? q : c.qui[0]).slice(1);
             if (fx.calme && g) g.jaloux = 0;
             if (fx.defi && !S().defi && !p().clashDoneThisWeek) S().defi = nom(q);
@@ -408,6 +441,7 @@ window.REGLAGES_TELEPHONE = {
         if (a.startsWith('suj_')) { const x = Social.sujet(q, a.slice(4), c); T().rep++; ecrit(c, x.dit, true); return suite(q, x.rep, () => gagner(x.fx, q)); }
         if (a === 'profil') return aller_('profil', q);
         if (a === 'maison') { fermer(); return aller('maison'); }
+        if (a === 'chez') { fermer(); return Decor.chez(+q.slice(1)); }
         if (a === 'inviter') { S().invite = +q.slice(1); ecrit(c, ['Tu passes à la maison ?', 'Coming over?', 'Vem aqui em casa?', 'Kommst du vorbei?'], true); return suite(q, ['J’arrive !', 'On my way!', 'Tô indo!', 'Bin unterwegs!']); }
         if (a === 'salut') { c.salut = j; T().rep++; ecrit(c, ['Coucou, ça va ?', 'Hey, how are you?', 'Oi, tudo bem?', 'Hey, wie geht’s?'], true); return suite(q, g && g.fache ? ['Tiens, tu te souviens de moi…', 'Oh, you remember me…', 'Ah, lembrou de mim…', 'Ach, du erinnerst dich an mich…'] : au([['Oui, et toi ?', 'Yes, you?', 'Tudo, e você?', 'Gut, und dir?'], ['Super, je pensais à toi !', 'Great, I was thinking of you!', 'Ótimo, pensei em você!', 'Super, hab grad an dich gedacht!']]), () => { if (g) g.fache = 0; gagner({ ami: 3, social: 4 }, q); }); }
         if (a === 'blague') { c.blague = j; const b = au(BLAGUES), ok = Math.random() < .75; ecrit(c, `${L(...b[0])} ${L(...b[1])}`, true); return suite(q, ok ? ['😂😂😂', '😂😂😂', '😂😂😂', '😂😂😂'] : ['… Garde la musique', '… Stick to music', '… Fica com a música', '… Bleib bei der Musik'], () => gagner(ok ? { ami: 4, moral: 4 } : { ami: 1 }, q)); }
@@ -417,7 +451,7 @@ window.REGLAGES_TELEPHONE = {
     function actu(t) { if (!S().profil) return; const l = T().actus; l.unshift({ t: String(t), j: Temps.jour() }); l.length = Math.min(l.length, 14); }
     ECRANS.actus = () => {
         const l = T().actus;
-        ecran(`📰 ${L('Actus', 'News', 'Notícias', 'News')}`, `<div class="t-liste">${l.map(a => `<div class="${a.v ? '' : 'is-on'}"><i class="t-tete">📰</i><span><b>${proteger(a.t)}</b><small>${L('Jour', 'Day', 'Dia', 'Tag')} ${a.j}</small></span></div>`).join('') || `<p class="t-rien">${L('Rien de neuf.', 'No news.', 'Sem novidades.', 'Nichts Neues.')}</p>`}</div>`);
+        ecran(`📰 ${L('Actus', 'News', 'Notícias', 'News')}`, `<div class="t-liste">${l.map(a => `<div class="${a.v ? '' : 'is-on'}"><i class="t-tete">📰</i><span><b>${proteger(a.t)}</b><small>${Temps.date(a.j)}</small></span></div>`).join('') || `<p class="t-rien">${L('Rien de neuf.', 'No news.', 'Sem novidades.', 'Nichts Neues.')}</p>`}</div>`);
         l.forEach(a => a.v = 1); sauver();
     };
     ECRANS.banque = () => {
@@ -430,7 +464,7 @@ window.REGLAGES_TELEPHONE = {
         const t = T(), base = (S().tours || 0) * 1440, c = Monde.contacts(), amis = c.map((x, i) => i).filter(i => c[i].ami > 0).sort(() => Math.random() - .5);
         Object.assign(t, { jour: S().tours, pubs: 0, parties: 0, direct: 0, rep: 0, defis: 0, uf: 0, file: [] });
         const deja = game.world.min || 0, dans = (a, b) => base + deja + a + Math.random() * (b - a);
-        t.fil.push(...Reseau.matin(dans)); ranger();
+        t.fil.push(...Reseau.matin(dans)); Buzz.matin(dans); Showbiz.matin(dans); Vibz.matin(dans); Createur.matin(dans); ranger();
         // Deux ou trois messages par jour
         const possibles = [], ok = s => (!s[2] || s[2]()) && s[0] !== 'record' && !(t.vus || []).includes(s[0]);
         const jaloux = c.findIndex(x => x.jaloux); if (jaloux >= 0) t.file.push(['g' + jaloux, 'jaloux', dans(15, 90)]);
@@ -447,6 +481,7 @@ window.REGLAGES_TELEPHONE = {
     function tic() {
         if (!pret()) return;
         if (T().jour !== S().tours) matin();
+        if (!enJeu && !cinema && !modaleOuverte) { Flux.tic(); Zyeuto.tic(); Buzz.tic(); Showbiz.tic(); }
         const t = T(), n = now(), du = t.file.filter(x => x[2] <= n);
         if (du.length && !enJeu && !cinema && !modaleOuverte) { t.file = t.file.filter(x => x[2] > n); du.forEach(x => recevoir(x[0], x[1])); }
         badge();
@@ -467,9 +502,10 @@ window.REGLAGES_TELEPHONE = {
         try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + a; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d + .02); } catch (e) { /* pas de son : le jeu continue */ }
     }
 
-    window.Telephone = {
-        ouvrir, fermer, retour, va: aller_, tic, actu, fond, nonLus, aimer, commenter, repondreCom, publier, declic, pose, vue, lancerDirect, repondre, action, recevoir,
-        joue: () => enJeu, ouvert: () => ouvert,
+    window.Telephone = { FONDS, ADMIRE, GENTILS, QUESTIONS, nonLusMsg,
+        visages2: () => visages(),
+        ouvrir, fermer, retour, va: aller_, tic, actu, fond, nonLus, aimer, commenter, repondreCom, publier, declic, pose, vue, lancerDirect, repondre, action, recevoir, recevoirTexte,
+        joue: () => enJeu, ouvert: () => ouvert, ici: () => ici,
         choix: i => { br = { no: i, f: 0, sc: br && br.sc }; redessiner(); }, filtre: i => { br.f = i; redessiner(); },
         // Pour jeux.js
         SCENES, ecrire, visages, ECRANS, ecran, gagner, T, tete, nom, now, parus, post, badge, redessiner, depenser, commentaires, tendance: () => THEMES[tendance()][0],

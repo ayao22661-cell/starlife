@@ -13,7 +13,7 @@
     // Pas d'image fournie avec le modèle : le jeu la photographie lui-même (voir peindre)
     const SANS_APERCU = ['maison', 'roue', 'villa', 'tour1', 'ordinateur', 'enceinte', 'platine', 'micro', 'trophee', 'projecteur', 'petitescene', 'scene', 'tele', 'credits', 'immeuble1', 'immeuble2', 'lampe'], IMMEUBLES = { immeuble1: 'ville/building_B', immeuble2: 'ville/building_G' };
     const VIDE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1 1%22/%3E';
-    const ap = n => SANS_APERCU.includes(n) ? VIDE + '#' + n : `assets/3d/apercus/${n}.webp`;
+    const ap = n => SANS_APERCU.includes(n) || (window.MODELES_FAITS && window.MODELES_FAITS[n]) ? VIDE + '#' + n : `assets/3d/apercus/${n}.webp`;
     function peindre(z) { z.querySelectorAll('img[src*="#"]').forEach(e => { const n = e.src.split('#')[1]; Stage3D.vignette(IMMEUBLES[n] || n).then(u => { if (u) e.src = u; }); }); }
     const prix = n => n ? nbCourt(convertPrice(n)) + ' ' + symbole() : '';
 
@@ -29,31 +29,34 @@
         id: [['Putri', 'Sari', 'Ayu', 'Indah'], ['Budi', 'Dewa', 'Rizky', 'Agus']]
     };
     const FONCE = ['#4A2C1A', '#5C3A21', '#6B4428', '#3B2417'], CLAIR = ['#F0CBA3', '#E3B58C', '#D6A57C', '#F2D3B3'], MOYEN = ['#B98255', '#A06B42', '#C99468', '#8A5A36'];
-    const PEAUX = { ci: FONCE, ng: FONCE, jp: CLAIR, kr: CLAIR, cn: CLAIR, th: MOYEN, id: MOYEN, in: MOYEN };
+    const PEAUX = { ci: FONCE, ng: FONCE, jp: CLAIR, kr: CLAIR, cn: CLAIR, th: MOYEN, id: MOYEN, in: MOYEN, med: [...CLAIR, ...MOYEN], lat: [...CLAIR, ...MOYEN], eur: CLAIR };
     const NOIRS = ['#120C0A', '#1C1310', '#241812'], CHEV = ['#120C0A', '#3B2416', '#6B4423', '#B98A4A', '#8A3B1E'];
     const HAUTS = ['#E23B2E', '#FFB81C', '#12804F', '#1767B3', '#8A5BD6', '#E86AA6', '#17A2A2', '#F2F2EA', '#F77F00', '#3A4A8C'];
     const FEMMES = ['femme1', 'femme2', 'femme3', 'femme4', 'femme5', 'femme6'], HOMMES = ['homme1', 'homme2', 'homme3', 'homme4', 'homme5', 'homme6', 'homme7'];
+    // ou : le pays de la personne, quand elle ne vient pas d'ici
     function habit(graine, s, ou) {
-        const pays = ou || window.PAYS_ACTIF.id, g = n => (graine * 7 + n * 13) % 97;
+        const P_ = ou || window.PAYS_ACTIF, pays = P_.peau || P_.id, g = n => (graine * 7 + n * 13) % 97;
         const peaux = PEAUX[pays] || [...CLAIR, ...MOYEN, ...FONCE], l = s === 'f' ? FEMMES : HOMMES;
-        const r = { m: l[graine % l.length], peau: peaux[g(1) % peaux.length], chev: PEAUX[pays] ? NOIRS[g(2) % 3] : CHEV[g(2) % 5], haut: HAUTS[g(3) % HAUTS.length], sexe: s, visage: window.Visage.auHasard(s, graine), h: s === 'f' ? 1.66 + g(4) % 8 / 100 : 1.74 + g(4) % 9 / 100 };
-        r.peau = r.visage.peau; r.chev = r.visage.chev;
+        const r = { m: l[graine % l.length], peau: peaux[g(1) % peaux.length], chev: PEAUX[pays] ? NOIRS[g(2) % 3] : CHEV[g(2) % 5], haut: HAUTS[g(3) % HAUTS.length], sexe: s, visage: window.Visage.auHasard(s, graine, P_), h: s === 'f' ? 1.66 + g(4) % 8 / 100 : 1.74 + g(4) % 9 / 100 };
+        r.peau = r.visage.peau; r.chev = r.visage.chev; if (s === 'f' && window.Beaute) Beaute.passant(r.visage, g(9));
+        // Une partie des gens s'habille à la mode de sa région
+        if (window.Modes && (graine * 37 + 11) % 100 < window.REGLAGES_MODES.passants) Object.assign(r, Modes.deRegion(P_.id, s, graine));
         return r;
     }
     // Huit habitants par pays, toujours les mêmes : ce sont eux qu'on apprend à connaître
     function contacts() {
         const s = Sim.etat();
         if (!s.gens || !s.gens.length) {
-            const [f, h] = PRENOMS[window.PAYS_ACTIF.id];
+            const [f, h] = window.PAYS_ACTIF.gens || PRENOMS[window.PAYS_ACTIF.id];
             s.gens = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ n: i % 2 ? h[i >> 1] : f[i >> 1], s: i % 2 ? 'm' : 'f', ami: 0, vu: 0 }));
         }
         return s.gens;
     }
     const specContact = i => habit(i + 3 + window.PAYS_ACTIF.id.charCodeAt(0) * 8, contacts()[i].s);
     // t : un rival (son nom sert de graine s'il vient d'ailleurs) ou un ami avec qui on se clashe
-    const specRival = t => { if (t.ami !== undefined) return specContact(t.ami); let i = window.PAYS_ACTIF.rivaux.indexOf(t.name); if (i < 0) i = 6 + [...t.name].reduce((s, x) => s + x.charCodeAt(0), 0) % 60; const a = window.Artistes.fiche('r:' + t.name); return habit(i * 5 + 21, window.Artistes.sexe(t.name) || (i % 2 ? 'm' : 'f'), a && a.pays.id); };
+    const specRival = t => { if (t.ami !== undefined) return specContact(t.ami); let i = window.PAYS_ACTIF.rivaux.indexOf(t.name); if (i < 0) i = 6 + [...t.name].reduce((s, x) => s + x.charCodeAt(0), 0) % 60; const a = window.Artistes.fiche('r:' + t.name); if (a && a.vrai) return EnLigne.spec(a); return habit(i * 5 + 21, window.Artistes.sexe(t.name) || (i % 2 ? 'm' : 'f'), a && a.pays); };
     // Les intérieurs du centre-ville
-    const DEDANS = ['resto', 'cinema', 'jeux', 'salon', 'cafe', 'sport', 'disco', 'boutique'], EN_VILLE = [...DEDANS, 'ferme'];
+    const DEDANS = ['resto', 'cinema', 'jeux', 'salon', 'cafe', 'sport', 'disco', 'boutique', 'gala'], EN_VILLE = [...DEDANS, 'ferme'];
     const humeur = a => a >= 80 ? '💖' : a >= 50 ? '💛' : a >= 20 ? '😊' : a > 0 ? '🙂' : '👋';
     // Animaux : icône, taille, prix, nom
     const ANIMAUX = window.ANIMAUX;
@@ -61,7 +64,7 @@
     const copains = () => contacts().map((c, i) => i).filter(i => contacts()[i].ami >= 30);
     const mois = () => Sim.etat().tours || 0; // change chaque jour
 
-    const PLACES = { rue: [[1.5, -.7, -15], [-1.7, .5, 25]], parc: [[1.1, -.2, -20], [-1.7, .9, 25]], plage: [[1, -.9, -10], [-.9, .1, 20]], marche: [[1.9, -.5, -25], [-1.7, -.7, 20]], ville: [[1.6, .2, -20], [-1.8, .4, 25]], ferme: [[2, -.4, -20]], cafe: [[.2, -.4, 10]], disco: [[1.7, .9, -40], [-1.8, 1, 40]] };
+    const PLACES = { rue: [[1.5, -.7, -15], [-1.7, .5, 25]], parc: [[1.1, -.2, -20], [-1.7, .9, 25]], plage: [[1, -.9, -10], [-.9, .1, 20]], marche: [[1.9, -.5, -25], [-1.7, -.7, 20]], ville: [[1.6, .2, -20], [-1.8, .4, 25]], ferme: [[2, -.4, -20]], quartier: [[1.8, -.2, -20], [-2, .3, 25]], cafe: [[.2, -.4, 10]], disco: [[1.7, .9, -40], [-1.8, 1, 40]] };
     // Les passants : ils vont et viennent sur les trottoirs
     const TROTTOIRS = { rue: [[-7, 7, -5.6], [9, -6, -7.6], [-3, 9, 2.9]], ville: [[-8, 8, -6.9], [9, -7, -7.4], [-9, 6, -.3], [7, -8, 3], [-26, -11, -7], [-12, -25, -.2], [11, 27, -7.2], [25, 12, -.4]], marche: [[-7, 6, -6.4], [7, -5, 2.8]], parc: [[-8, 8, -2.9]], plage: [[8, -8, -5.6]] };
     function gens(lieu) {
@@ -99,7 +102,7 @@
         if (lieu === 'parc') l.push({ id: 'chien', spec: { m: mois() % 2 ? 'chien' : 'husky', animal: true, h: .72 }, x: -.6, z: -1.6, ry: 30, ronde: [-2, 2.2], act: 'chien', ic: '🐶' });
         // Le rival du jour : au marché, et jusque devant chez toi s'il te défie
         if (!p().clashDoneThisWeek && (lieu === 'marche' || (lieu === 'rue' && Clash.defie()))) l.push({ id: 'rival', spec: specRival(Clash.duJour()), x: lieu === 'marche' ? -.4 : 3.1, z: lieu === 'marche' ? -4.4 : .9, ry: lieu === 'marche' ? 5 : -35, act: 'rival', ic: '🔥' });
-        l.push(...Artistes.gens(lieu));
+        l.push(...Artistes.gens(lieu)); if (lieu === 'studio') l.push(...Ensemble.auStudio()); Ensemble.suite(lieu).forEach(x => { if (!l.some(y => y.id === x.id)) l.push(x); }); Rencontres.gens(lieu, l, habit); Decor.gens(lieu, l, specContact, icone); Showbiz.gens(lieu, l); Metiers.gens(lieu, l, habit);
         if (lieu === 'maison') {
             if (s.maison === 0) l.push({ id: 'famille', spec: specFamille(), x: -.6, z: -1.3, ry: 10, act: 'famille', ic: '🏡' });
             else if (R.partner.name) l.push({ id: 'amour', spec: specAmour(), x: 1.1, z: -1.3, ry: -10, act: 'amour', ic: '❤️' });
@@ -135,7 +138,7 @@
         Stage3D.suivre(e, a);
         setTimeout(() => e.remove(), ms);
     }
-    const NOMS_BESOINS = { forme: '💪', faim: '🍽️', moral: '😊', social: '👥', inspi: '💡' };
+    const NOMS_BESOINS = { forme: '💪', faim: '🍽️', propre: '🧼', moral: '😊', social: '👥', inspi: '💡' };
     // e : énergie, h : temps que ça prend (x 45 min), prix, b : besoins, buzz, fans, xp, talent
     function faire(o) {
         const J = p();
@@ -148,6 +151,8 @@
         Object.entries(o.b || {}).forEach(([k, v]) => { B()[k] = borne(B()[k] + v); fx.push(`${NOMS_BESOINS[k]}${v > 0 ? '+' : '−'}${Math.abs(v)}`); });
         if (o.buzz) { J.buzz += o.buzz; fx.push(`🔥+${o.buzz}`); }
         if (o.fans) { J.fans += o.fans; fx.push(`⭐+${nbCourt(o.fans)}`); }
+        // Le sport fait transpirer
+        if (o.e >= 8 && (o.b || {}).forme >= 12) B().propre = borne(B().propre - 10);
         if (o.e < 0) fx.push(`⚡+${-o.e}`);
         if (o.talent) { const t = Sim.etat().talents; t[o.talent] = borne(t[o.talent] + (o.nt || 1)); fx.push('🎓+' + (o.nt || 1)); }
         if (o.xp) addXP(o.xp);
@@ -196,7 +201,7 @@
         peindre(z);
     }
     // Portraits : l'image arrive dès que le modèle est lu
-    function portraits(liste) { liste.forEach(([i, spec]) => Stage3D.portrait(spec).then(u => { const e = $('feuille-corps').querySelector(`.tuile[data-i="${i}"] img`); if (e && u) e.src = u; })); }
+    function portraits(liste, entier) { liste.forEach(([i, spec]) => Stage3D[entier ? 'silhouette' : 'portrait'](spec).then(u => { const e = $('feuille-corps').querySelector(`.tuile[data-i="${i}"] img`); if (e && u) e.src = u; })); }
 
     // ───────── PARLER ─────────
     async function approcher(id) {
@@ -284,17 +289,18 @@
     // Un rendez-vous : on part ensemble quelque part, et la sortie fait grandir le lien
     function partirAvec(i, ou, rdv) { const s = Sim.etat(); s.avec = i; if (s.invite === i) s.invite = -1; s.rdv = rdv ? 1 : 0; notify(`${rdv ? '❤️' : '🚶'} ${contacts()[i].n}`, 'success'); sauver(); aller(ou); }
     const SORTIES = [['resto', '🍽️', 'Restaurant', 'Restaurant', 'Restaurante', 'Restaurant'], ['cinema', '🎬', 'Cinéma', 'Cinema', 'Cinema', 'Kino'], ['cafe', '☕', 'Café', 'Café', 'Café', 'Café'], ['jeux', '🎱', 'Jeux', 'Games', 'Jogos', 'Spiele'], ['disco', '🪩', 'Disco', 'Disco', 'Disco', 'Disco'], ['ferme', '🐴', 'Ferme', 'Farm', 'Fazenda', 'Farm'], ['parc', '🌳', 'Parc', 'Park', 'Parque', 'Park'], ['plage', '🏖️', 'Plage', 'Beach', 'Praia', 'Strand']];
-    const IMG_LIEUX = { resto: 'pizza', cinema: 'camera', cafe: 'tasse', jeux: 'billard', disco: 'disco', ferme: 'cheval', parc: 'fontaine', plage: 'parasol', salon: 'seche', sport: 'barre', boutique: 'vestiaire', ville: 'taxi2', rue: 'maison', marche: 'foodtruck' };
+    const IMG_LIEUX = { quartier: 'villa', resto: 'pizza', cinema: 'camera', cafe: 'tasse', jeux: 'billard', disco: 'disco', ferme: 'cheval', parc: 'fontaine', plage: 'parasol', salon: 'seche', sport: 'barre', boutique: 'vestiaire', ville: 'taxi2', rue: 'maison', marche: 'foodtruck' };
     function fSorties(i, rdv) { feuille(rdv ? '❤️' : '🚶', contacts()[i].n, SORTIES.map(([l, , ...n]) => ({ img: ap(IMG_LIEUX[l]), nom: L(...n), fn: () => partirAvec(i, l, rdv) }))); }
+    function fDestinations() { feuille('👥', L('On va où ?', 'Where to?', 'Vamos aonde?', 'Wohin gehen wir?'), SORTIES.map(([l, , ...n]) => ({ img: ap(IMG_LIEUX[l]), nom: L(...n), fn: () => aller(l) }))); }
     function choixAmour(r, i) {
         const c = contacts()[i], k = coeur(i), R = p().relations.partner, couple = enCouple(i), fini = (c.tendre || 0) >= 3, s = Sim.etat();
         const l = TENDRE.map(o => ({ ic: k < o[3] ? '🔒' : o[1], nom: L(...o[2]), c: k < o[3] ? `❤️ ${o[3]}` : cout(o[5]), off: fini || k < o[3], fn: () => tendre(r, i, o) }));
         l.push({ ic: '🌹', nom: L('Rendez-vous', 'Date', 'Encontro', 'Date'), off: k < 15, c: k < 15 ? '❤️ 15' : '', fn: () => fSorties(i, true) });
         if (!couple) l.push({ ic: k < 60 ? '🔒' : '💞', nom: L('En couple ?', 'Be together?', 'Namorar?', 'Zusammen sein?'), c: k < 60 ? '❤️ 60' : '', off: k < 60, fn: seul(async () => {
             const a = await approcher(r.qui); await dialogue(a, ['💞', '😳', '❤️']);
-            Object.assign(R, { name: c.n, status: 'couple', affection: 60 }); Sim.noter(`❤️ ${c.n}`); await aDeuxCorps(a, 'calin', 2.4, ['🥰', '❤️']); faire({ b: { moral: 30, social: 15 } }); triggerConfetti(); majGens(); sauver(); lacher(a);
+            Object.assign(R, { name: c.n, status: 'couple', affection: 60 }); Sim.noter(`❤️ ${c.n}`); Buzz.presse('amour', c.n); await aDeuxCorps(a, 'calin', 2.4, ['🥰', '❤️']); faire({ b: { moral: 30, social: 15 } }); triggerConfetti(); majGens(); sauver(); lacher(a);
         }) });
-        else if (R.status !== 'marié') { const v = k >= 85 && s.age >= 20; l.push({ ic: v ? '💍' : '🔒', nom: L('Demande', 'Propose', 'Pedir em casamento', 'Antrag'), c: k < 85 ? '❤️ 85' : s.age < 20 ? `🎂 20` : prix(150000), off: !v, fn: () => demander(r, i) }); }
+        else if (R.status !== 'marié') { const v = k >= 85 && s.tours >= 98; l.push({ ic: v ? '💍' : '🔒', nom: L('Demande', 'Propose', 'Pedir em casamento', 'Antrag'), c: k < 85 ? '❤️ 85' : s.tours < 98 ? `📅 ${98 - s.tours}` : prix(150000), off: !v, fn: () => demander(r, i) }); }
         roue(r, l);
         bulle(r.acteur, fini ? '😴' : `❤️ ${Math.round(k)}`, 1900);
     }
@@ -334,14 +340,15 @@
             { ic: '✋', nom: L('Tape m’en 5', 'High five', 'Toca aqui', 'High Five'), off: fini, fn: seul(async () => { const a = await approcher(r.qui); if (!faire({ e: 2, b: { social: 6, moral: 4 } })) return lacher(a); c.vu++; await aDeuxCorps(a, 'mains', 1.2, ['✋']); c.ami = borne(c.ami + 7); flotte(a, `${humeur(c.ami)} +7`); sauver(); lacher(a); }) },
             { ic: '🕺', nom: L('Danser', 'Dance', 'Dançar', 'Tanzen'), c: '−6⚡', off: fini, fn: seul(async () => { const a = await approcher(r.qui); if (!faire({ e: 6, b: { social: 10, moral: 6, forme: 4 } })) return lacher(a); c.vu++; const k = au(DANSES)[0]; [a, Stage3D.moi()].forEach(x => { x.style = k; Stage3D.danser(x, 3.6); }); battre(7); await attendre(3700); c.ami = borne(c.ami + 10); flotte(a, `${humeur(c.ami)} +10`); sauver(); lacher(a); }) },
             ...(c.ami >= 25 ? [rel('jouer')] : []),
-            ...(c.ami >= 60 ? [{ ic: '🎤', nom: 'Feat', c: '−10⚡', off: !!s.duoMois, fn: seul(async () => {
+            ...(c.ami >= 60 ? [{ ic: '🎤', nom: 'Feat', c: '−10⚡', off: (s.duoMois && !Ensemble.invites().length) || Ensemble.invites().includes('g' + i) || Ensemble.invites().length >= REGLAGES_ENSEMBLE.feats, fn: seul(async () => {
                 const a = await approcher(r.qui);
                 if (!faire({ e: 10, b: { inspi: 10 } })) return lacher(a);
                 Stage3D.danser(a, 2.4); Stage3D.danser(Stage3D.moi(), 2.4); bulle(a, '🎶', 1600); await attendre(2200);
-                s.duo = i; s.duoMois = 1; s.avec = i; if (s.invite === i) s.invite = -1; sauver(); lacher(a); aller('studio');
+                Ensemble.ajouter('g' + i); s.avec = i; if (s.invite === i) s.invite = -1; sauver(); lacher(a); aller('studio');
             }) }] : [])
         ]) });
         if (c.ami >= 25) l.push({ ic: '🚶', nom: L('Sortir', 'Hang out', 'Sair', 'Ausgehen'), fn: () => fSorties(i) });
+        if (Decor.ouvert(i) && !(Stage3D.lieu() === 'chez' && s.chez === i)) l.push({ ic: '🏘️', nom: L('Aller chez {lui}', 'Visit {lui}', 'Visitar {lui}', '{lui} besuchen').replace('{lui}', c.n), fn: () => Decor.chez(i) });
         if (c.ami >= 50 && s.invite !== i) l.push({ ic: '🏠', nom: L('Inviter', 'Invite', 'Convidar', 'Einladen'), fn: () => { s.invite = i; notify(`🏠 ${c.n}`, 'success'); sauver(); aller('maison'); } });
         if (enCouple(i) || (c.ami >= 45 && !R.name)) l.push({ ic: '❤️', nom: L('Tendresse', 'Romance', 'Carinho', 'Romantik'), c: `❤️ ${Math.round(coeur(i))}`, fn: () => choixAmour(r, i) });
         roue(r, l);
@@ -422,7 +429,7 @@
     // Un vrai mini-jeu sur place : on paie, on joue, et le score décide de ce qu'on gagne
     const choixVrai = (l, o) => r => l.map(id => ({ ic: Jeux.JEUX[id].ic, nom: Jeux.JEUX[id].nom(), c: cout(o), fn: async () => { let ok; await seul(async () => { await rejoindre(r); ok = faire({ h: o.h, e: o.e, prix: o.prix }); })(); if (ok) Jeux.surPlace(id, o.b); } }));
     const enVrai = (l, o) => r => roue(r, choixVrai(l, o)(r));
-    const choixSimple = (l, r) => l.map(o => ({ ic: o.ic, nom: L(...o.nom), c: cout(o), fn: seul(async () => { await rejoindre(r); if (!faire(o)) return; if (o.geste) await agir(o.geste, 3, ...(o.tient || [])); else if (o.place) await Stage3D.installer(r, o.place, 3, o.place === 'couche' ? { y: .36 } : {}); else Stage3D.jouer(Stage3D.moi(), o.anim || 'parle', 1.6); }) }));
+    const choixSimple = (l, r) => l.map(o => ({ ic: o.ic, nom: L(...o.nom), c: cout(o), fn: seul(async () => { await rejoindre(r); if (!faire(o)) return; if (o.marche) await Stage3D.flaner(); else if (o.geste) await agir(o.geste, 3, ...(o.tient || [])); else if (o.place) await Stage3D.installer(r, o.place, 3, o.place === 'couche' ? { y: .36 } : {}); else Stage3D.jouer(Stage3D.moi(), o.anim || 'parle', 1.6); }) }));
     const TOUCHE = {
         gens: choixGens, artiste: r => Artistes.rencontre(r),
         fan: r => roue(r, [['autographe', '✍️', 'Autographe', 'Autograph', 'Autógrafo', 'Autogramm'], ['selfie', '🤳', 'Selfie', 'Selfie', 'Selfie', 'Selfie'], ['chanter', '🎶', 'Chanter', 'Sing', 'Cantar', 'Singen']].map(([k, ic, ...n]) => ({ ic, nom: L(...n), c: '−5⚡', fn: () => fan(r, k) }))),
@@ -449,11 +456,11 @@
             { ic: '🏆', nom: L('Carrière', 'Career', 'Carreira', 'Karriere'), fn: fCarriere }
         ]),
         // Rue
-        maison: r => roue(r, [{ ic: '🚪', nom: L('Entrer', 'Go in', 'Entrar', 'Rein'), fn: () => aller('maison') }, { ic: '🏡', nom: L('Déménager', 'Move', 'Mudar', 'Umziehen'), fn: fLogements }]),
+        maison: r => roue(r, [{ ic: '🚪', nom: L('Entrer', 'Go in', 'Entrar', 'Rein'), fn: () => aller('maison') }, { ic: '🌳', nom: L('Jardin', 'Garden', 'Jardim', 'Garten'), fn: () => aller('jardin') }, { ic: '🏰', nom: L('Résidences', 'Residences', 'Residências', 'Residenzen'), fn: () => Style.ouvrir('residence') }, { ic: '🏡', nom: L('Déménager', 'Move', 'Mudar', 'Umziehen'), fn: () => Style.ouvrir('logement') }]),
         garage: r => Sim.voiture() ? roue(r, [{ ic: '🛣️', nom: L('Balade', 'Drive', 'Passeio', 'Ausfahrt'), c: '−10⚡', fn: seul(async () => { if (!faire({ h: 1, e: 10, b: { inspi: 35, moral: 12 } })) return; await Stage3D.rouler(r); }) }, { ic: '🔑', nom: 'Garage', fn: () => fObjets('voiture') }]) : fObjets('voiture'),
         courrier: () => { const s = Sim.etat(); if (s.courrier) return notify('📭'); s.courrier = 1; const m = au([['💌', { b: { moral: 10 } }], ['🎫', { buzz: 3 }], ['💡', { b: { inspi: 12 } }]]); notify(m[0]); faire(m[1]); },
         // Parc
-        fontaine: simple([{ ic: '🌠', nom: ['Vœu', 'Wish', 'Desejo', 'Wunsch'], prix: 500, b: { inspi: 6, moral: 3 } }, { ic: '🚶', nom: ['Balade', 'Walk', 'Passeio', 'Spaziergang'], h: 1, e: 10, b: { inspi: 35, moral: 6 } }]),
+        fontaine: simple([{ ic: '🌠', nom: ['Vœu', 'Wish', 'Desejo', 'Wunsch'], prix: 500, b: { inspi: 6, moral: 3 } }, { ic: '🚶', nom: ['Balade', 'Walk', 'Passeio', 'Spaziergang'], marche: 1, h: 1, e: 10, b: { inspi: 35, moral: 6 } }]),
         balancoire: simple([{ ic: '🎠', nom: ['Balançoire', 'Swing', 'Balanço', 'Schaukel'], e: 5, b: { moral: 6 } }]),
         sport: r => roue(r, [...choixVrai(['basket'], { h: 1, e: 15, b: { forme: 38, moral: 8 } })(r), ...choixSimple([{ ic: '🏃', nom: ['Courir', 'Run', 'Correr', 'Joggen'], h: 1, e: 20, b: { forme: 45 } }], r)]),
         piquenique: simple([{ ic: '🧺', nom: ['Pique-nique', 'Picnic', 'Piquenique', 'Picknick'], h: 1, e: 5, prix: 6000, b: { social: 35, faim: 30, moral: 12 } }]),
@@ -465,7 +472,7 @@
         // Marché
         manger2: r => fRepas(r),
         look: () => fHabits('tenue'),
-        boulot: r => roue(r, [Object.assign(partA('gombo', '💼'), { fn: () => activite('gombo', r) })]),
+        boulot: r => roue(r, [Object.assign(partA('gombo', '💼'), { fn: () => activite('gombo', r) }), ...(Sim.etat().tuto === 'fini' ? [{ ic: '💼', nom: L('Tous les métiers', 'All jobs', 'Todos os trabalhos', 'Alle Jobs'), fn: () => Metiers.liste() }] : [])]),
         arcade: enVrai(['saut', 'attrape', 'piano', 'jongles'], { prix: 1000, e: 3, b: { moral: 12 } }),
         foot: () => Telephone.ouvrir('football'),
         openmic: r => roue(r, [Object.assign(partA('n1_openmic', '🎤'), { fn: () => activite('n1_openmic', r) }), { ic: '🔥', nom: 'Battle', c: '−30⚡', fn: launchTargetedClash }]),
@@ -506,7 +513,7 @@
         cheval: r => roue(r, [{ ic: '🐎', nom: L('Monter', 'Ride', 'Cavalgar', 'Reiten'), c: `${prix(3000)} −8⚡`, fn: seul(async () => { if (!faire({ prix: 3000, e: 8, b: { moral: 24, forme: 10, inspi: 12 } })) return; await Stage3D.monter('cheval'); aDeux(12); }) }, { ic: '🥕', nom: L('Nourrir', 'Feed', 'Alimentar', 'Füttern'), c: prix(300), fn: seul(async () => { const a = await approcher('cheval'); if (faire({ prix: 300, b: { moral: 8 } })) { Stage3D.geste(Stage3D.moi(), 'mains', 1.8); Stage3D.jouer(a, 'parle', 2); bulle(a, '😋', 1500); await attendre(1800); } lacher(a); }) }]),
         perroquet: r => roue(r, [{ ic: '🦜', nom: L('Faire répéter', 'Teach a word', 'Ensinar', 'Nachsprechen'), fn: seul(async () => { await rejoindre(r); bulle(Stage3D.moi(), '🎵', 900); await attendre(1000); notify('🦜 ' + au(['🎵 la la la !', '⭐ Star !', '😂 Ha ha ha !']), 'success'); const s = Sim.etat(); if (!s.soins || !s.soins.perroquet) { (s.soins = s.soins || {}).perroquet = 1; faire({ b: { moral: 10 } }); } }) }]),
         table: r => fRepas(Object.assign({}, r, { siege: 1 })),
-        seance: r => Films.choisir('cinema', r),
+        seance: r => Ensemble.cinema(r),
         billard: enVrai(['billard'], { prix: 1000, e: 4, b: { moral: 10, social: 12 } }),
         pingpong: enVrai(['pingpong'], { e: 8, b: { forme: 16, social: 10 } }),
         skate: simple([{ ic: '🛹', nom: ['Skate', 'Skate', 'Skate', 'Skaten'], e: 8, b: { forme: 14, moral: 8 }, geste: 'vague' }]),
@@ -515,7 +522,7 @@
         // Studio
         enregistrer: r => { Stage3D.marcher(r.x, r.z, .1); fInstrus(); },
         materiel: () => fMateriel(), publier: () => fSons(),
-        album: r => { const n = p().inventory.released.filter(s => !s.isAlbum).length; roue(r, [{ ic: n < 5 ? '🔒' : '💽', nom: 'Album', c: n < 5 ? `🎵 ${n}/5` : `${prix(2000000)} −90⚡`, off: n < 5, fn: releaseAlbum }]); },
+        album: () => Telephone.ouvrir('carriere', 'albums'),
         // Salle
         concert: () => fSalles(), equipe: () => fPromo(), chiffres: () => fChiffres()
     };
@@ -538,8 +545,8 @@
     const LOCAUX = { ci: ['poulet', 'riz', 'banane'], ng: ['riz', 'poulet', 'banane'], jp: ['ramen', 'sushi', 'riz'], kr: ['banchan', 'ramen', 'riz'], cn: ['ramen', 'riz', 'poulet'], th: ['ramen', 'riz', 'banane'], id: ['riz', 'poulet', 'banane'], in: ['riz', 'banchan', 'banane'], us: ['burger', 'donut', 'pizza'], br: ['riz', 'burrito', 'banane'], fr: ['sandwich', 'gateau', 'salade'], de: ['sandwich', 'gateau', 'poulet'], uk: ['sandwich', 'poulet', 'tasse'] };
     function fRepas(r, liste) {
         const chez = Stage3D.lieu() === 'maison', k = chez ? .5 : r.siege ? 1.5 : 1;
-        liste = liste || [...new Set(['plat', ...(LOCAUX[window.PAYS_ACTIF.id] || []), ...Object.keys(PLATS)])].slice(0, 18);
-        feuille('🍽️', `${Math.round(B().faim)}`, liste.map(id => { const [n, c, f] = PLATS[id], pr = chez && Sim.etat().maison === 0 ? 0 : Math.round(c * k); return { img: ap(id), nom: n ? L(...n) : window.PAYS_ACTIF.food, note: `🍽️+${f}`, v: pr ? prix(pr) : '🏡', off: p().cash < convertPrice(pr), fn: () => { fermer(); manger(r, id, pr); } }; }));
+        liste = liste || [...new Set(['plat', ...(LOCAUX[window.PAYS_ACTIF.mets || window.PAYS_ACTIF.id] || []), ...Object.keys(PLATS)])].slice(0, 18);
+        feuille('🍽️', `${Math.round(B().faim)}`, liste.map(id => { const [n, c, f] = PLATS[id], pr = chez && Sim.etat().maison === 0 ? 0 : Math.round(c * k); return { img: ap(id), nom: n ? L(...n) : window.PAYS_ACTIF.food, note: `🍽️+${f}`, v: pr ? prix(pr) : '🏡', off: p().cash < convertPrice(pr), fn: () => { fermer(); Ensemble.avecQui('🍽️', n ? L(...n) : window.PAYS_ACTIF.food, pr, avec => manger(r, id, pr, avec)); } }; }));
     }
     // La coupe : le fauteuil, les ciseaux, puis le résultat
     function coiffer(r, k, c) {
@@ -560,24 +567,26 @@
         }), ['cheveux', 'chev', 'barbe'].includes(k) ? [k] : null);
     }
     // Le plan de la ville : tout est à un doigt
-    function fPlan() { feuille('🗺️', '', [['salon', 'Coiffure', 'Hair salon', 'Cabeleireiro', 'Friseur'], ['boutique', 'Mode', 'Fashion', 'Moda', 'Mode'], ['sport', 'Sport', 'Gym', 'Academia', 'Fitness'], ...SORTIES.slice(0, 6).map(([l, , ...n]) => [l, ...n])].map(([l, ...n]) => ({ img: ap(IMG_LIEUX[l]), nom: L(...n), fn: () => aller(l) }))); }
+    function fPlan() { const F = Decor.fete(); feuille('🗺️', '', [{ ic: '👥', nom: L('Sortir ensemble', 'Go out together', 'Sair juntos', 'Zusammen ausgehen'), note: L('Toi et tes amis', 'You and your friends', 'Você e seus amigos', 'Du und deine Freunde'), fn: () => Ensemble.sortir() }, { ic: F.ic, nom: L(...F.nom), on: Sim.etat().feteJ !== mois(), fn: Decor.versFete }, { img: ap('villa'), nom: L('Quartier des amis', 'Friends’ street', 'Rua dos amigos', 'Straße der Freunde'), note: Decor.soiree() >= 0 ? `🎉 ${contacts()[Decor.soiree()].n}` : '', fn: () => aller('quartier') }, { ic: '🥂', nom: L('Soirée VIP', 'VIP party', 'Festa VIP', 'VIP-Party'), v: Showbiz.ouvert() ? '' : `⭐ ${window.REGLAGES_SHOWBIZ.fansGala}`, off: !Showbiz.ouvert(), fn: () => Showbiz.gala() }].concat([['salon', 'Coiffure', 'Hair salon', 'Cabeleireiro', 'Friseur'], ['boutique', 'Mode', 'Fashion', 'Moda', 'Mode'], ['sport', 'Sport', 'Gym', 'Academia', 'Fitness'], ...SORTIES.slice(0, 6).map(([l, , ...n]) => [l, ...n])].map(([l, ...n]) => ({ img: ap(IMG_LIEUX[l]), nom: L(...n), fn: () => aller(l) })))); }
     // Une sortie à deux fait grandir l'amitié, et le cœur quand c'est un rendez-vous
     function aDeux(n) { const s = Sim.etat(); if (contacts()[s.avec] && (s.rdv || enCouple(s.avec))) { aimer(s.avec, n + 6, Stage3D.acteur('g' + s.avec)); return 1; } return aDeuxAmis(n); }
     function aDeuxAmis(n) { const s = Sim.etat(), c = contacts()[s.avec]; if (!c) return 0; c.ami = borne(c.ami + n); const a = Stage3D.acteur('g' + s.avec); if (a) flotte(a, `${humeur(c.ami)} +${n}`); return 1; }
-    const manger = seul(async (r, id, pr) => {
+    const manger = seul(async (r, id, pr, avec = { l: [] }) => {
+        const bande = avec.l.length > 0; if (bande && avec.moi) pr *= avec.l.length + 1;
         const [, , f, taille, plus, boit] = PLATS[id];
         if (B().faim > 97 && !boit) return notify('😋 100');
         if (p().cash < convertPrice(pr)) return Guide.manque('argent', convertPrice(pr));
         if (!r.siege) await rejoindre(r);
         if (!faire({ prix: pr, b: Object.assign({ faim: f }, plus, r.siege ? { moral: ((plus || {}).moral || 0) + 8 } : null) })) return;
         const m = Stage3D.moi(); if (!m) return;
-        m.angle = 0; Stage3D.gros(m);
+        m.angle = 0; if (!bande) Stage3D.gros(m);
         const o = await Stage3D.tenir(m, id, taille).catch(() => null);
         const assis = r.siege ? Stage3D.installer(r, boit ? 'boire_assis' : 'manger_assis', 5.6, { long: 0 }) : Stage3D.geste(m, boit ? 'boire' : 'manger', 4);
         if (r.siege) await attendre(1400);
+        const table = bande ? await Ensemble.attabler(r, avec, r.siege ? boit ? 'boire_assis' : 'manger_assis' : boit ? 'boire' : 'manger', id, taille) : null;
         // Bouchée après bouchée, le plat disparaît
-        for (let i = 1; i <= 4; i++) { await attendre(900); if (o && !boit) o.g.scale.setScalar(o.k * (1 - i * .19)); }
-        Stage3D.lacherObjet(m); bulle(m, au(['😋', '🤤', '👌']), 1200); if (r.siege) { await assis; aDeux(10); }
+        for (let i = 1; i <= 4; i++) { await attendre(900); if (o && !boit) o.g.scale.setScalar(o.k * (1 - i * .19)); if (table) { if (!boit) table.bouchee(i); table.parler(); } }
+        Stage3D.lacherObjet(m); bulle(m, au(['😋', '🤤', '👌']), 1200); if (r.siege) await assis; if (table) { Ensemble.lierTous(avec, r.siege ? 9 : 6); await attendre(900); table.fin(); }
         const s = Sim.etat(); s.repas = (s.repas || 0) + 1; sauver();
         await attendre(500); Stage3D.gros(null);
     });
@@ -613,22 +622,28 @@
     const sexe = () => (window.AVATARS.find(a => a.id === Sim.etat().profil) || {}).sexe === 'f' ? 'f' : 'm';
     async function essayer() { sauver(); await Stage3D.rhabiller(); const m = Stage3D.moi(); if (m) { m.angle = 0; Stage3D.jouer(m, 'salut', 1.4); } }
     function fHabits(o) {
-        const s = Sim.etat(), base = window.PROVISOIRES[s.profil] || window.PROVISOIRES.nouchi, onglets = [['visage', '🙂'], ['tenue', '👗'], ['couleur', '🎨'], ['accessoire', '🧢']];
+        const s = Sim.etat(), base = window.PROVISOIRES[s.profil] || window.PROVISOIRES.nouchi, onglets = [['visage', '🙂'], ['monde', '🌍'], ['ensemble', '✨'], ['tenue', '👗'], ['couleur', '🎨'], ['motif', '🦓'], ['accessoire', '🧢']];
         s.tenue = s.tenue || {}; s.tenues = s.tenues || [base.m]; s.porte = s.porte || [];
         const tete = `<div class="puces">${onglets.map(x => `<button class="${x[0] === o ? 'is-on' : ''}" onclick="Monde.habits('${x[0]}')">${x[1]}</button>`).join('')}</div>`, perso = [].concat(window.PERSONNAGES_3D[s.profil] || []);
-        const fini = async () => { s.change = 1; fHabits(o); await essayer(); };
+        const fini = async () => { s.change = 1; s.lookD = s.tours; fHabits(o); await essayer(); };
         if (o === 'visage') { fermer(); return changerVisage(fini); }
+        if (o === 'ensemble') return Style.ensembles(sexe(), base, tete, fini);
+        if (o === 'monde') return Modes.garde(sexe(), base, tete, fini);
+        if (o === 'motif') return Style.motifs(tete, fini);
         if (o === 'tenue') {
             const l = perso.length ? perso.map((u, i) => [i, { url: u, h: 1.75 }]) : [base.m, ...(sexe() === 'f' ? FEMMES : HOMMES).filter(m => m !== base.m)].map((m, i) => [i, Object.assign({}, base, s.tenue, { m }), m]);
-            feuille('👕', '', l.map(([i, , m]) => { const a = !m || s.tenues.includes(m), on = m ? (s.tenue.m || base.m) === m : (s.tenueNo || 0) === i, c = PRIX_TENUES[i] || 0; return { img: VIDE, nom: '', on, v: on ? '✓' : a ? '👕' : prix(c), off: on || (!a && p().cash < convertPrice(c)), fn: () => { if (m) { if (!a) { p().cash -= convertPrice(c); s.tenues.push(m); faire({ b: { moral: 8 } }); } s.tenue.m = m; } else s.tenueNo = i; fini(); } }; }), tete);
-            portraits(l.map(([i, spec]) => [i, spec]));
-        } else if (o === 'couleur') feuille('👕', '', [...HAUTS, '#111418', '#F6B7C8'].map(c => ({ ic: `<span class="teinte" style="background:${c}"></span>`, on: (s.tenue.haut || base.haut) === c, fn: () => { s.tenue.haut = c; fini(); } })), tete);
-        else feuille('👕', '', Sim.donnees.OBJETS.filter(x => x[2] === 'look').map(x => { const a = s.objets.includes(x[0]), on = s.porte.includes(x[0]); return { img: ap(x[0]), nom: L(...x[3]), on, v: on ? '✓' : a ? '👕' : prix(x[1]), off: !a && p().cash < convertPrice(x[1]), fn: () => {
-            if (!a && !acheterObjet(x[0])) return;
+            feuille('👕', '', l.map(([i, , m]) => { const a = !m || s.tenues.includes(m), on = m ? (s.tenue.m || base.m) === m : (s.tenueNo || 0) === i, c = PRIX_TENUES[i] || 0; return { img: VIDE, nom: '', on, v: on ? '✓' : a ? '👕' : prix(c), off: on || (!a && p().cash < convertPrice(c)), fn: () => { if (m) { if (!a) { p().cash -= convertPrice(c); s.tenues.push(m); faire({ b: { moral: 8 } }); } s.tenue.m = m; delete s.tenue.coupe; } else s.tenueNo = i; fini(); } }; }), tete);
+            portraits(l.map(([i, spec]) => [i, spec]), true);
+        } else if (o === 'couleur') feuille('🎨', '', [...HAUTS, '#111418', '#F6B7C8', '#8FD3B6', '#8FB8E8', '#8C1F2E', '#C9B48A', '#6B4B3A', '#4B5B6B', '#24355F', '#FFE27A'].map(c => ({ ic: `<span class="teinte" style="background:${c}"></span>`, on: (s.tenue[partie] || (partie === 'haut' ? base.haut : '')) === c, fn: () => { s.tenue[partie] = c; s.tenue.ens = null; fini(); } })), tete + `<div class="puces parties">${[['haut', '👕'], ['bas', '👖'], ['pied', '👟'], ['c2', '🦓']].map(x => `<button class="${x[0] === partie ? 'is-on' : ''}" onclick="Monde.partie('${x[0]}')">${x[1]}</button>`).join('')}</div>`);
+        else feuille('👕', '', Sim.donnees.OBJETS.filter(x => x[2] === 'look').map(x => { const a = s.objets.includes(x[0]), on = s.porte.includes(x[0]); return { img: ap(x[0]), nom: L(...x[3]), on, v: on ? '✓' : a || (x[5] && Monet.possede(x[5])) ? '👕' : x[5] ? '💎 Pack' : x[4] ? Boutique.tarif(x[0], x[4]) : prix(x[1]), off: !a && !x[4] && !x[5] && p().cash < convertPrice(x[1]), aide: a || x[4] || x[5] ? null : () => Guide.manque('argent', convertPrice(x[1])), fn: () => {
+            if (!a && x[5]) { if (!Monet.possede(x[5])) return Monet.fiche(x[5]); s.objets.push(x[0]); }
+            else if (!a && x[4]) return Boutique.payer(x[0], x[4], () => { s.objets.push(x[0]); triggerConfetti(); sauver(); updateUI(); fHabits(o); }, () => fHabits(o));
+            else if (!a && !acheterObjet(x[0])) return;
             if (on) s.porte = s.porte.filter(y => y !== x[0]); else { const memes = MEMES.find(g => g.includes(x[0])) || []; s.porte = [...s.porte.filter(y => !memes.includes(y)), x[0]]; }
             fini();
         } }; }), tete);
     }
+    let partie = 'haut'; const choisirPartie = q => { partie = q; fHabits('couleur'); };
     async function changerVisage(suite) {
         const s = Sim.etat(), base = window.PROVISOIRES[s.profil] || window.PROVISOIRES.nouchi;
         if (window.PERSONNAGES_3D[s.profil]) return notify('🙂 ✓');
@@ -639,10 +654,17 @@
         const u = await Stage3D.portrait(Object.assign({}, specMoi(), { porte: [] }), 360);
         if (u) { p().avatarUrl = u; afficherAvatar(); sauver(); }
     }
-    const MEMES = [['casquette', 'chapeau', 'bonnet', 'couronne', 'casque', 'bonnetchat', 'grenouille', 'sombrero', 'hautdeforme'], ['lunettes', 'lunettesfete', 'aviateur'], ['sac', 'sacados']];
+    const MEMES = [['casquette', 'chapeau', 'bonnet', 'couronne', 'casque', 'bonnetchat', 'grenouille', 'sombrero', 'hautdeforme', 'halo', 'oreilles', 'licorne', 'fleurs', 'bandeau'], ['lunettes', 'lunettesfete', 'aviateur', 'coeurs', 'etoiles'], ['sac', 'sacados', 'cape', 'ailes', 'ailespapillon'], ['collier', 'noeudpap', 'echarpe']];
+    const aAnimal = id => { const s = Sim.etat(), c = ANIMAUX[id][2]; return (s.animaux || []).includes(id) || (s.acquis || []).includes('b_' + id) || !!(c.k && Monet.possede(c.k)); };
     function fAnimaux() {
-        const s = Sim.etat(); s.animaux = s.animaux || [];
-        feuille('🐾', '', Object.entries(ANIMAUX).map(([id, [ic, , c, n]]) => { const a = s.animaux.includes(id); return { img: ap(id), nom: L(...n), on: a, v: a ? '🏠' : s.animaux.length > 3 ? '4/4' : prix(c), off: a || s.animaux.length > 3 || p().cash < convertPrice(c), fn: () => { p().cash -= convertPrice(c); s.animaux.push(id); s.compagnon = id; faire({ b: { moral: 20 } }); Sim.noter(`${ic} ${L(...n)}`); fermer(); aller(Stage3D.lieu()); } }; }));
+        const s = Sim.etat(); s.animaux = s.animaux || []; s.acquis = s.acquis || [];
+        // Six au plus vivent à la maison ; les autres attendent au refuge et reviennent quand tu veux
+        const la = s.animaux.length;
+        feuille('🐾', `${la}/6 🏠`, Object.entries(ANIMAUX).map(([id, [ic, , c, n]]) => { const dedans = s.animaux.includes(id), eu = aAnimal(id), x = { id: 'b_' + id, c }; return { img: ap(id), nom: L(...n), on: dedans, v: dedans ? '🏠' : eu ? '👋' : Style.etiquette(x), off: !dedans && (la > 5 || !eu && Style.manque(x)), aide: () => la > 5 ? notify('🏠 6/6') : Guide.manque('argent', convertPrice(c)), fn: () => {
+            if (dedans) { if (!s.acquis.includes(x.id)) s.acquis.push(x.id); s.animaux = s.animaux.filter(y => y !== id); if (s.compagnon === id) s.compagnon = null; sauver(); return fAnimaux(); }
+            const entre = () => { if (!s.acquis.includes(x.id)) s.acquis.push(x.id); s.animaux.push(id); s.compagnon = id; faire({ b: { moral: 20 } }); Sim.noter(`${ic} ${L(...n)}`); fermer(); aller(Stage3D.lieu()); };
+            eu ? entre() : Style.debloquer(x, entre, fAnimaux);
+        } }; }));
     }
     // Une vraie nuit : on se couche, les heures défilent, l'énergie remonte, le soleil se lève
     const dormir = seul(async (r, nuitee) => {
@@ -682,7 +704,7 @@
         if (nuitee) processNextWeek(true, true);
     });
     // Un nouveau jour : son numéro, les jours de la semaine, et ce que la nuit a rapporté
-    function nuit(bilan = '') { const e = $('nuit'), j = Temps.jour(), n = (game.world.week - 1) % 7; e.innerHTML = `<span>🌅</span><b>${L('Jour', 'Day', 'Dia', 'Tag')} ${j}</b><p>${Array.from({ length: 7 }, (_, i) => `<i style="${i < n ? 'background:var(--souci)' : ''}${i === n ? 'animation-delay:.7s' : ';animation:none'}"></i>`).join('')}</p><em>${bilan}</em>`; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }    function toucher(r) { if (enCours || !TOUCHE[r.act]) return; TOUCHE[r.act](r); }
+    function nuit(bilan = '') { const e = $('nuit'), j = Temps.jour(), n = (game.world.week - 1) % 7; e.innerHTML = `<span>🌅</span><b>${Temps.date(j)}</b><p>${Array.from({ length: 7 }, (_, i) => `<i style="${i < n ? 'background:var(--souci)' : ''}${i === n ? 'animation-delay:.7s' : ';animation:none'}"></i>`).join('')}</p><em>${bilan}</em>`; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }    function toucher(r) { if (enCours || !TOUCHE[r.act]) return; TOUCHE[r.act](r); }
 
     // ───────── LES FEUILLES ─────────
     const TAL = { chant: '🎤', danse: '💃', ecriture: '✍️', composition: '🎹', scene: '🎪' };
@@ -690,17 +712,17 @@
         const s = Sim.etat(), D = Sim.donnees;
         feuille('🎓', L('Cours', 'Lessons', 'Aulas', 'Kurse'), D.TALENTS.map(([id, n]) => { const v = s.talents[id]; return { ic: TAL[id], nom: L(...n), jauge: v, on: D.TALENTS_FAMILLE[D.famille(s.genre)].includes(id), v: v >= 100 ? 'MAX' : prix(5000 + Math.round(v * v * 60)) + ' −20⚡', off: v >= 100, fn: () => { if (apprendre(id)) { flotte(Stage3D.moi(), '🎓+'); fCours(); } } }; }));
     }
-    function fLogements() {
+    function fLogements(tete) {
         const s = Sim.etat(), IMG = ['maison', 'immeuble1', 'immeuble2', 'villa', 'tour1'];
-        feuille('🏡', '', Sim.donnees.LOGEMENTS.map((l, i) => ({ img: ap(IMG[i]), nom: L(...l[4]), note: l[2] ? `🔁 ${prix(l[2])}` : '', on: i === s.maison, v: i === s.maison ? '✓' : i > s.maison ? prix(l[1]) : '', off: i <= s.maison || p().cash < convertPrice(l[1]), fn: () => { if (demenager(i)) { fermer(); triggerConfetti(); } } })));
+        feuille('🏡', '', Sim.donnees.LOGEMENTS.map((l, i) => ({ img: ap(IMG[i]), nom: L(...l[4]), note: l[2] ? `🔁 ${prix(l[2])}` : '', on: i === s.maison, v: i === s.maison ? '✓' : i > s.maison ? prix(l[1]) : '', off: i <= s.maison || p().cash < convertPrice(l[1]), fn: () => { if (demenager(i)) { Sim.etat().residence = null; fermer(); triggerConfetti(); } } })), tete);
     }
     const ONGLETS = [['voiture', '🚗'], ['instrument', '🎸'], ['deco', '🪑']];
-    function fObjets(type) {
+    function fObjets(type, tete) {
         const s = Sim.etat();
         feuille(ONGLETS.find(o => o[0] === type)[1], '', Sim.donnees.OBJETS.filter(o => o[2] === type).map(o => {
-            const a = s.objets.includes(o[0]), c = s.voiture === o[0];
-            return { img: ap(o[0]), nom: L(...o[3]), on: a, v: a ? (type === 'voiture' ? (c ? '🔑' : '🔄') : '✓') : o[4] ? `🪙 ${o[4]}` : prix(o[1]), off: a ? type !== 'voiture' || c : !o[4] && p().cash < convertPrice(o[1]), aide: a ? null : () => Guide.manque('argent', convertPrice(o[1])), fn: () => { if (!a && o[4]) return Boutique.ouvrir('exclu'); if (a) conduire(o[0]); else if (acheterObjet(o[0])) flotte(Stage3D.moi(), '😍'); fObjets(type); } };
-        }), `<div class="puces">${ONGLETS.map(o => `<button class="${o[0] === type ? 'is-on' : ''}" onclick="Monde.objets('${o[0]}')">${o[1]}</button>`).join('')}</div>`);
+            const a = s.objets.includes(o[0]), c = s.voiture === o[0], pose = a && Style.EXTRAS.some(x => x[0] === o[0]), range = pose && (s.ranges || []).includes(o[0]), pack = !a && o[5];
+            return { img: ap(o[0]), nom: L(...o[3]), on: a && !range, v: pack ? (Monet.possede(pack) ? '🎁' : '💎 Pack') : pose ? (range ? '📦' : '✓') : a ? (type === 'voiture' ? (c ? '🔑' : '🔄') : '✓') : o[4] ? Boutique.tarif(o[0], o[4]) : prix(o[1]), off: a ? !pose && (type !== 'voiture' || c) : !o[4] && !pack && p().cash < convertPrice(o[1]), aide: a ? null : () => Guide.manque('argent', convertPrice(o[1])), fn: () => { const fait = () => { if (tete && Stage3D.lieu() === 'maison') aller('maison'); fObjets(type, tete); }; if (pack) { if (!Monet.possede(pack)) return Monet.fiche(pack); s.objets.push(o[0]); if (type === 'voiture') s.voiture = o[0]; sauver(); return fait(); } if (pose) { s.ranges = range ? s.ranges.filter(x => x !== o[0]) : [...(s.ranges || []), o[0]]; sauver(); return fait(); } if (!a && o[4]) return Boutique.payer(o[0], o[4], () => { Sim.etat().objets.push(o[0]); if (type === 'voiture') Sim.etat().voiture = o[0]; triggerConfetti(); sauver(); updateUI(); fait(); }, fait); if (a) conduire(o[0]); else if (acheterObjet(o[0])) flotte(Stage3D.moi(), '😍'); fait(); } };
+        }), tete || `<div class="puces">${ONGLETS.map(o => `<button class="${o[0] === type ? 'is-on' : ''}" onclick="Monde.objets('${o[0]}')">${o[1]}</button>`).join('')}</div>`);
     }
     function fAmis() {
         const c = contacts(), R = p().relations, l = [], specs = [];
@@ -708,7 +730,7 @@
         ajoute({ nom: L('Famille', 'Family', 'Família', 'Familie'), jauge: R.family.affection, v: '📞', off: R.family.tel, fn: () => appeler(R.family, '🏡') }, specFamille());
         if (R.partner.name) ajoute({ nom: proteger(R.partner.name) + ' ❤️', jauge: R.partner.affection, v: '📞', off: R.partner.tel, fn: () => appeler(R.partner, '❤️') }, specAmour());
         if (R.manager.name) ajoute({ nom: proteger(R.manager.name) + ' 💼', jauge: R.manager.affection, v: '📞', off: R.manager.tel, fn: () => { appeler(R.manager, '💼'); faire({ buzz: 4 }); } }, habit(14, 'm'));
-        c.map((x, i) => [x, i]).filter(([x]) => x.ami > 0).sort((a, b) => b[0].ami - a[0].ami).forEach(([x, i]) => ajoute({ nom: `${x.n} ${icone(x)}`, jauge: x.ami, on: !!Clash.icone(x), v: x.ami >= 50 || Clash.icone(x) ? '🏠' : '📞', off: x.ami < 50 && !Clash.icone(x) && x.tel, fn: () => { if (x.ami >= 50 || Clash.icone(x)) { Sim.etat().invite = i; sauver(); fermer(); aller('maison'); } else { x.tel = 1; x.ami = borne(x.ami + 3); faire({ b: { social: 5 } }); fAmis(); } } }, specContact(i)));
+        c.map((x, i) => [x, i]).filter(([x]) => x.ami > 0).sort((a, b) => b[0].ami - a[0].ami).forEach(([x, i]) => ajoute({ nom: `${x.n} ${icone(x)}`, jauge: x.ami, on: !!Clash.icone(x), v: Decor.ouvert(i) ? i === Decor.soiree() ? '🎉' : '🏘️' : '📞', off: !Decor.ouvert(i) && x.tel, fn: () => { if (Decor.ouvert(i)) Decor.chez(i); else { x.tel = 1; x.ami = borne(x.ami + 3); faire({ b: { social: 5 } }); fAmis(); } } }, specContact(i)));
         l.push({ ic: '🔎', nom: L('Sortir', 'Go out', 'Sair', 'Rausgehen'), fn: () => { fermer(); aller('parc'); } });
         feuille('📱', '', l);
         portraits(specs);
@@ -719,15 +741,15 @@
     let genreSon = null;
     function fInstrus(g) {
         genreSon = g || genreSon || Sim.etat().genre;
-        if (!window.PAYS_ACTIF.genres.some(x => x[0] === genreSon)) genreSon = Sim.etat().genre;
+        if (!Carriere.miens().includes(genreSon)) genreSon = Sim.etat().genre;
         feuille('🎙️', '', window.BEATS_POOL.map((b, i) => ({ img: ap(IMG_INSTRU[i]), nom: '★'.repeat(Math.max(1, Math.round((b.qualityMin + b.qualityMax) / 40))), note: b.name, v: b.price ? nbCourt(prixInstru(b)) + ' ' + symbole() : L('Gratuit', 'Free', 'Grátis', 'Gratis'), off: Temps.voix() || p().cash < prixInstru(b) || p().energy < 50, aide: () => Temps.voix() ? Guide.manque('voix') : p().energy < 50 ? Guide.manque('energie', 50) : Guide.manque('argent', prixInstru(b)), fn: () => { fermer(); startRecording(i, genreSon); } })),
-            `<div class="puces">${window.PAYS_ACTIF.genres.map(x => `<button class="${x[0] === genreSon ? 'is-on' : ''}" onclick="Monde.instrus('${x[0]}')">${x[1]}</button>`).join('')}<span>${Temps.voix() ? '🍯 ☀️' : '−50⚡'}</span></div>${Temps.voix() ? `<p class="aide">${L('Deux sons aujourd’hui, bravo ! Ta voix se repose jusqu’à demain.', 'Two songs today, well done! Your voice rests until tomorrow.', 'Duas músicas hoje, parabéns! Sua voz descansa até amanhã.', 'Zwei Songs heute, super! Deine Stimme ruht bis morgen.')}</p>` : ''}`);
+            `<div class="puces">${Carriere.miens().map(g => `<button class="${g === genreSon ? 'is-on' : ''}" onclick="Monde.instrus('${g}')">${Sim.nomGenre(g)} ${Sim.donnees.famille(g) === Carriere.mode().oui ? '🔥' : ''}</button>`).join('')}<button onclick="Telephone.ouvrir('carriere','styles')">＋ 🎼</button><span>${Temps.voix() ? '🍯 ☀️' : '−50⚡'}</span></div>${Ensemble.bouton()}${Temps.voix() ? `<p class="aide">${L('Deux sons aujourd’hui, bravo ! Ta voix se repose jusqu’à demain.', 'Two songs today, well done! Your voice rests until tomorrow.', 'Duas músicas hoje, parabéns! Sua voz descansa até amanhã.', 'Zwei Songs heute, super! Deine Stimme ruht bis morgen.')}</p>` : ''}`);
     }
     function fSons() {
         const i = p().inventory, C = { Or: '🥇', Platine: '🏅', Diamant: '💎' };
         if (!i.songs.length && !i.released.length) return feuille('💿', '', [{ ic: '🎙️', nom: L('Enregistrer', 'Record', 'Gravar', 'Aufnehmen'), fn: fInstrus }]);
         const disque = s => `<span class="vinyle ${s.isAlbum ? 'album' : ''}">${s.quality}</span>`;
-        feuille('💿', '', [Distrib.tuile(), ...i.songs.slice().sort((a, b) => b.quality - a.quality).map(s => ({ ic: disque(s), nom: proteger(s.name), v: `▶ ${L('Publier', 'Release', 'Lançar', 'Raus damit')}`, on: Distrib.reste() > 0, fn: () => { fermer(); releaseSong(s.id); } })),
+        feuille('💿', '', [...(Sim.etat().tuto === 'fini' ? [Distrib.tuile()] : []), ...i.songs.slice().sort((a, b) => b.quality - a.quality).map(s => ({ ic: disque(s), nom: proteger(s.name), v: `▶ ${L('Publier', 'Release', 'Lançar', 'Raus damit')}`, on: Distrib.reste() > 0, fn: () => { fermer(); releaseSong(s.id); } })),
             ...i.released.map(s => ({ ic: disque(s), nom: proteger(s.name), note: `▶ ${nbCourt(s.streams)} ${(s.certifications || []).map(c => C[c]).join('')}` }))]);
     }
     const IMG_MAT = { item_ringlight: 'projecteur', item_mic: 'micro', item_velo: 'velo', item_instrument: 'guitare', item_drip: 'sac', item_camera: 'camera', item_coach: 'casque', item_homestudio: 'ordinateur', item_cm: 'telephone', item_van: 'van', item_danseurs: 'petitescene', item_studio_pro: 'platine', item_fondation: 'piano' };
@@ -741,10 +763,10 @@
     const IMG_SALLES = ['cafe', 'petitescene', 'immeuble1', 'scene', 'scene', 'avion', 'avion', 'avion'];
     function fSalles(tete) {
         const reste = MAX_CONCERTS - p().concertsThisYear;
-        feuille('🎤', '🎫'.repeat(Math.max(0, reste)) || '0', window.CONCERT_VENUES.map((v, i) => {
+        feuille('🎤', '🎫'.repeat(Math.max(0, reste)) || '0', [{ img: ap('van'), nom: L('Tournées', 'Tours', 'Turnês', 'Touren'), note: L('Ville après ville', 'City after city', 'Cidade por cidade', 'Stadt für Stadt'), v: '🗺️', on: !!Carriere.etat().tour, fn: () => Telephone.ouvrir('carriere', 'tournee') }].concat(window.CONCERT_VENUES.map((v, i) => {
             const c = Math.floor(convertPrice(v.cost) * remiseSalle()), m = [p().level < v.reqLevel ? `📈${v.reqLevel}` : '', p().fans < v.reqFans ? `⭐${nbCourt(v.reqFans)}` : '', p().inventory.released.length < v.reqSongs ? `🎵${v.reqSongs}` : ''].filter(Boolean);
-            return { img: ap(IMG_SALLES[i]), nom: v.name, note: `👥 ${nbCourt(v.capacity)}`, v: m.length ? `🔒 ${m.join(' ')}` : `${nbCourt(c)} ${symbole()} −80⚡`, off: m.length || p().cash < c || !Temps.concertPossible() || p().energy < 80, aide: () => m.length || Temps.concertPossible() ? Guide.salle(v, i) : Guide.manque(reste > 0 ? 'demain' : 'dates'), fn: () => { fermer(); bookConcert(v.id); } };
-        }), typeof tete === 'string' ? tete : '');
+            return { img: ap(IMG_SALLES[i]), nom: v.name, note: `👥 ${nbCourt(v.capacity)}`, v: m.length ? `🔒 ${m.join(' ')}` : `${nbCourt(c)} ${symbole()} −80⚡`, off: m.length || p().cash < c || !Temps.concertPossible() || p().energy < 80, aide: () => m.length || Temps.concertPossible() ? Guide.salle(v, i) : Monet.depannage('date') || Guide.manque(reste > 0 ? 'demain' : 'dates'), fn: () => { fermer(); bookConcert(v.id); } };
+        })), typeof tete === 'string' ? tete : '');
     }
     const IC_ACT = { promo_playlist: ['casque'], radio: ['micro'], n3_tv: ['tele'], n3_clip: ['camera'], n3_caritatif: ['petitescene'], n4_feat: ['avion'], n4_doc: ['camera'], n5_label: ['trophee'], n5_tournee: ['van'], n2_live: ['telephone'], n2_ecole: ['guitare'] };
     function fPromo() {
@@ -755,12 +777,12 @@
     }
     function fChiffres() {
         const J = p(), S = (J.sponsors || []).map(s => s.weekly);
-        feuille('📊', '', [{ img: ap('casque'), nom: nbCourt(J.streams), note: '▶ streams' }, { img: ap('platine'), nom: `${nbCourt(J.dernierRevenu || 0)} ${symbole()}`, note: '▶ / ' + L('jour', 'day', 'dia', 'Tag') }, { img: ap('tele'), nom: `${nbCourt(Sponsors.parJour())} ${symbole()}`, fn: Sponsors.fiche, note: '🤝 / ' + L('jour', 'day', 'dia', 'Tag') },
+        feuille('📊', '', [{ img: ap('casque'), nom: nbCourt(J.streams), note: `▶ ${L('écoutes', 'streams', 'streams', 'Streams')}` }, { img: ap('platine'), nom: `${nbCourt(J.dernierRevenu || 0)} ${symbole()}`, note: '▶ / ' + L('jour', 'day', 'dia', 'Tag') }, { img: ap('tele'), nom: `${nbCourt(Sponsors.parJour())} ${symbole()}`, fn: Sponsors.fiche, note: '🤝 / ' + L('jour', 'day', 'dia', 'Tag') },
             ...window.SOCIAL_NETWORKS.map((n, i) => ({ img: ap(['telephone', 'camera', 'ordinateur', 'couronne'][i]), nom: nbCourt(J.fans * n.fanRatio), note: ['🎞️', '📷', '📺', '💌'][i] })), { img: ap('trophee'), nom: String(game.stats.concertsDone), note: '🎤' }]);
     }
     function fCarriere() {
         const s = Sim.etat(), E = Sim.donnees.ETAPES;
-        feuille('🏆', Sim.nomEtape(), Sim.objectifs().map(o => { const v = Math.floor(o[1]()), ok = v >= o[2]; return { img: ap(o[3]), nom: ok ? '✓' : `${nbCourt(v)} / ${nbCourt(o[2])}`, note: o[0], jauge: o[2] ? v / o[2] * 100 : 100, on: ok }; }),
+        feuille('🏆', Sim.nomEtape(), Sim.objectifs().map(o => { const v = Math.floor(o[1]()), ok = v >= o[2]; return { img: ap(o[3]), nom: ok ? '✓' : `${nbCourt(v)} / ${nbCourt(o[2])}`, note: o[0], jauge: o[2] ? v / o[2] * 100 : 100, on: ok }; }).concat([['💽', 'albums', L('Disques', 'Records', 'Discos', 'Platten')], ['🎼', 'styles', L('Styles', 'Styles', 'Estilos', 'Stile')], ['🤝', 'label', L('Label', 'Label', 'Gravadora', 'Label')], ['🚐', 'tournee', L('Tournées', 'Tours', 'Turnês', 'Touren')], ['📊', 'top', L('Top 10', 'Top 10', 'Top 10', 'Top 10')], ['🏆', 'prix', L('Trophées', 'Trophies', 'Troféus', 'Trophäen')]].map(([ic, k, nom]) => ({ ic, nom, v: '👉', fn: () => Telephone.ouvrir('carriere', k) }))),
             `<div class="etapes">${E.map((e, i) => `<i class="${i < s.etape ? 'ok' : i === s.etape ? 'ici' : ''}" title="${L(...e[0])}">${i < s.etape ? '✓' : i + 1}</i>`).join('')}</div>`);
     }
     function fTalents() {
@@ -769,7 +791,7 @@
     }
     function fReglages() {
         feuille('☰', '', [{ ic: isMusicPlaying ? '🔊' : '🔇', nom: L('Musique', 'Music', 'Música', 'Musik'), fn: () => { toggleMusic(); fReglages(); } }, { ic: '💾', nom: L('Sauver', 'Save', 'Salvar', 'Speichern'), fn: saveGame }, { ic: '📸', nom: L('Ma carte', 'My card', 'Cartão', 'Karte'), fn: () => { fermer(); showShareCardMenu(); } },
-            { ic: '🌍', nom: L('Pays', 'Country', 'País', 'Land'), fn: changerPays }, { ic: '📜', nom: L('Crédits', 'Credits', 'Créditos', 'Credits'), fn: () => { fermer(); openMenu('credits'); } }, { ic: '🗑️', nom: L('Recommencer', 'Start over', 'Recomeçar', 'Neu anfangen'), fn: () => $('reset-overlay').classList.remove('hidden') }]);
+            { ic: '🌍', nom: L('Pays', 'Country', 'País', 'Land'), fn: changerPays }, { ic: '🗣️', nom: L('Langue', 'Language', 'Idioma', 'Sprache'), fn: Langues.changer }, { ic: '📜', nom: L('Crédits', 'Credits', 'Créditos', 'Credits'), fn: () => { fermer(); openMenu('credits'); } }, { ic: '🗑️', nom: L('Recommencer', 'Start over', 'Recomeçar', 'Neu anfangen'), fn: () => $('reset-overlay').classList.remove('hidden') }, ...Parcours.reglage(), ...Monet.reglages()]);
     }
 
     // ───────── BATTLE ─────────
@@ -878,20 +900,12 @@
 
     // ───────── PREMIERS PAS ─────────
     // Un doigt montre où toucher. Chaque étape se valide en la faisant, pas en lisant.
-    const ETAPES_TUTO = [
-        ['rue', 'gens', '👋', ['Rencontre un voisin', 'Meet a neighbour', 'Conheça um vizinho', 'Triff jemanden'], () => contacts().some(c => c.vu || c.ami)],
-        ['maison', 'manger', '🍽️', ['Mange un plat', 'Eat something', 'Coma algo', 'Iss etwas'], () => Sim.etat().repas],
-        ['maison', 'look', '👕', ["Change d'habits", 'Change outfit', 'Troque de roupa', 'Zieh dich um'], () => Sim.etat().change],
-        ['studio', 'enregistrer', '🎙️', ['Enregistre un son', 'Record a song', 'Grave uma música', 'Nimm einen Song auf'], () => p().inventory.songs.length || p().inventory.released.length],
-        ['studio', 'publier', '💿', ['Publie ton son', 'Release it', 'Lance a música', 'Veröffentliche ihn'], () => p().inventory.released.length],
-        ['parc', 'moi', '💃', ['Danse au parc', 'Dance in the park', 'Dance no parque', 'Tanz im Park'], () => Sim.etat().danses],
-        ['maison', 'dormir', '🌙', ['Il fait nuit : va dormir', 'It is night: go to sleep', 'É noite: vá dormir', 'Es ist Nacht: geh schlafen'], () => Sim.etat().tours > 0]
-    ];
+    // Les étapes sont dans parcours.js
     let veille = 0, montre = '';
     function tuto() {
         const s = Sim.etat();
         clearInterval(veille); veille = 0;
-        if (!s.profil || s.tuto === 'fini') return $('tuto').classList.remove('show');
+        if (!s.profil || s.tuto === 'fini') return Parcours.ecran(), $('tuto').classList.remove('show');
         if (s.tuto === undefined && (s.tours > 0 || p().inventory.released.length)) { s.tuto = 'fini'; return; }
         s.tuto = s.tuto || 0;
         suivreTuto(); veille = setInterval(suivreTuto, 250);
@@ -899,17 +913,19 @@
     function suivreTuto() {
         const s = Sim.etat(), z = $('tuto');
         const libre = !cinema && !modaleOuverte && $('onboarding-overlay').classList.contains('hidden') && $('createur').classList.contains('hidden') && $('genre-screen').classList.contains('hidden') && $('lyrics-overlay').classList.contains('hidden') && !$('rythme').classList.contains('show') && !enCours;
-        while (s.tuto < ETAPES_TUTO.length && libre && ETAPES_TUTO[s.tuto][4]()) {
+        while (s.tuto < Parcours.ETAPES.length && libre && Parcours.ETAPES[s.tuto][4]()) {
             s.tuto++; montre = ''; fermer();
-            if (s.tuto === ETAPES_TUTO.length) { clearInterval(veille); s.tuto = 'fini'; z.classList.remove('show'); triggerConfetti(); faire({ b: { moral: 20 } }); p().cash += convertPrice(20000); s.pieces = (s.pieces || 0) + 20; updateUI(); sauver(); return notify(`🎁 +${prix(20000)} +🪙 20`, 'success'); }
+            if (s.tuto === Parcours.ETAPES.length) { clearInterval(veille); s.tuto = 'fini'; z.classList.remove('show'); triggerConfetti(); faire({ b: { moral: 20 } }); p().cash += convertPrice(20000); s.pieces = (s.pieces || 0) + 20; updateUI(); sauver(); Parcours.fini(); return notify(`🎁 +${prix(20000)} +🪙 20`, 'success'); }
             bulle(Stage3D.moi(), '✅', 1000); sauver();
         }
-        z.classList.remove('sans'); z.classList.toggle('show', libre);
-        if (!libre) return;
-        const [lieu, act, ic, txt] = ETAPES_TUTO[s.tuto], cle = s.tuto + '';
+        // Ta tante explique d'abord, le doigt montre ensuite
+        const ecoute = libre && Parcours.etape(s.tuto);
+        z.classList.remove('sans'); z.classList.toggle('show', libre && !ecoute);
+        if (!libre || ecoute) return;
+        const [lieu, act, ic, txt] = Parcours.ETAPES[s.tuto], cle = s.tuto + '';
         // Dernière étape : le soleil se couche
         if (act === 'dormir' && !Temps.nuit()) { game.world.min = 800; Temps.afficher(); }
-        if (z.dataset.e !== cle) { z.dataset.e = cle; $('tuto-ic').textContent = ic; $('tuto-txt').textContent = L(...txt); $('tuto-no').innerHTML = ETAPES_TUTO.map((_, i) => `<i class="${i < s.tuto ? 'ok' : i === s.tuto ? 'ici' : ''}"></i>`).join(''); }
+        if (z.dataset.e !== cle) { z.dataset.e = cle; $('tuto-ic').textContent = ic; $('tuto-txt').textContent = L(...txt); $('tuto-no').innerHTML = Parcours.ETAPES.map((_, i) => `<i class="${i < s.tuto ? 'ok' : i === s.tuto ? 'ici' : ''}"></i>`).join(''); }
         poserDoigt(lieu, act, cle);
     }
     // Suit une seule consigne, demandée depuis l'objectif ou le guide
@@ -934,7 +950,8 @@
         if ($('roue').classList.contains('show')) e = document.querySelector('#roue .part:not(:disabled)');
         else if ($('feuille').classList.contains('show')) e = document.querySelector('#feuille .tuile:not([aria-disabled])');
         else if (!lieu) e = $('btn-jour');
-        else if (Stage3D.lieu() !== lieu) e = lieu === 'maison' ? $('nav-vie') : lieu === 'studio' ? $('nav-studio') : lieu === 'salle' ? $('nav-biz') : document.querySelector('.app-container').dataset.lieu === 'dedans' ? $('nav-home') : document.querySelector(`#lieux [data-ou=${lieu}]`);
+        else if (lieu === 'sdb' && Stage3D.lieu() === 'maison') { const r = Stage3D.reperes().find(x => x.act === 'sdb'); e = r && r.el; if (r && montre !== cle + 'p') { montre = cle + 'p'; Stage3D.montrer(r); } }
+        else if (Stage3D.lieu() !== lieu) e = lieu === 'sdb' ? $('nav-vie') : lieu === 'maison' ? $('nav-vie') : lieu === 'studio' ? $('nav-studio') : lieu === 'salle' ? $('nav-biz') : document.querySelector('.app-container').dataset.lieu === 'dedans' ? $('nav-home') : document.querySelector(`#lieux [data-ou=${lieu}]`);
         else {
             const r = Stage3D.reperes().find(x => x.act === act); e = r && r.el;
             if (r && montre !== cle) { montre = cle; Stage3D.montrer(r); }
@@ -950,11 +967,11 @@
         fermer();
         if (l !== 'maison') Sim.etat().fete = false;
         if (window.closeAllMenus) closeAllMenus();
-        const NAV = { maison: 'nav-vie', studio: 'nav-studio', salle: 'nav-biz' };
+        const NAV = { maison: 'nav-vie', sdb: 'nav-vie', studio: 'nav-studio', salle: 'nav-biz' };
         setActiveNav(NAV[l] || 'nav-home');
         document.querySelector('.app-container').dataset.lieu = NAV[l] ? 'dedans' : 'dehors';
-        document.querySelectorAll('#lieux button').forEach(b => b.classList.toggle('is-on', b.dataset.ou === (EN_VILLE.includes(l) ? 'ville' : l)));
-        Stage3D.aller(l);
+        document.querySelectorAll('#lieux button').forEach(b => b.classList.toggle('is-on', b.dataset.ou === (EN_VILLE.includes(l) || l === 'gala' ? 'ville' : ['quartier', 'chez', 'jardin'].includes(l) ? 'rue' : l)));
+        Stage3D.aller(l); Decor.annoncer(l); Parcours.arrivee(l);
     }
     const bouton = l => l === 'ville' && Stage3D.lieu() === 'ville' ? fPlan() : aller(l);
     function installer() {
@@ -963,13 +980,13 @@
         aller('rue');
         tuto();
     }
-    function passerTuto() { Sim.etat().tuto = 'fini'; sauver(); tuto(); }
+    function passerTuto() { Parcours.taire(); Sim.etat().tuto = 'fini'; sauver(); tuto(); }
     function moisSuivant() {
         const s = Sim.etat();
         contacts().forEach(c => { c.vu = 0; c.tel = 0; c.tendre = 0;
             // Un bon ami qu'on oublie cinq jours finit par bouder
             if (c.ami >= 40 && s.tours - (c.semaine ?? s.tours) >= 5 && Math.random() < .3) { c.fache = 1; c.semaine = s.tours; } if (c.ami > 0 && c.ami < 80) c.ami = Math.max(1, c.ami - 1); });
-        Object.assign(s, { faits: {}, soins: {}, sieste: 0, tele: 0, selfies: 0, dansesSem: 0, fansVus: [], caresse: {}, joue: 0, courrier: 0, invite: -1, avec: -1, rdv: 0, noce: 0, fete: false, duoMois: 0 });
+        Object.assign(s, { faits: {}, soins: {}, sieste: 0, tele: 0, selfies: 0, dansesSem: 0, fansVus: [], caresse: {}, joue: 0, courrier: 0, invite: -1, avec: -1, rdv: 0, noce: 0, fete: false, duoMois: Ensemble.invites().length ? 1 : 0 }); Ensemble.matin(); Magasin.matin(); Batterie.matin(); Beaute.matin();
         contacts().forEach(c => { c.envie = Math.random() < .3 ? au(Object.keys(ENVIES)) : ''; });
         Object.values(p().relations).forEach(r => { r.vu = 0; r.tel = 0; });
         p().bravo = false;
@@ -997,5 +1014,5 @@
 
     // Le visage de chaque contact du téléphone
     const specDe = q => /^g\d/.test(q) ? specContact(+q.slice(1)) : q === 'fam' ? specFamille() : q === 'amour' ? specAmour() : q === 'manager' ? habit(14, 'm') : specRival({ name: q.slice(2) });
-    window.Monde = { faire, aDeux, titres: () => window.T(TITRES), seul, approcher, lacher, dialogue, VIDE, specDe, specRival, portraits, bouton, plan: fPlan, feuille, roue, prix, ap, act, guider, salles: fSalles, majPortrait, gens, toucher, fermer, habiller, aller, installer, moisSuivant, besoins, battle, rythme, choisirRival, foule, titreAuto, bulle, flotte, objets: fObjets, habits: fHabits, passerTuto, nuit, occupe: () => enCours, tuto, instrus: fInstrus, sons: fSons, amis: fAmis, carriere: fCarriere, talents: fTalents, reglages: fReglages, contacts };
+    window.Monde = { sorties: fDestinations, MEMES, sexe, base: () => window.PROVISOIRES[Sim.etat().profil] || window.PROVISOIRES.nouchi, animaux: fAnimaux, aAnimal, faire, aDeux, titres: () => window.T(TITRES), seul, approcher, lacher, dialogue, VIDE, specDe, specRival, portraits, bouton, plan: fPlan, feuille, roue, prix, ap, act, guider, salles: fSalles, majPortrait, gens, toucher, fermer, habiller, aller, installer, moisSuivant, besoins, battle, rythme, choisirRival, foule, titreAuto, bulle, flotte, objets: fObjets, habits: fHabits, passerTuto, nuit, occupe: () => enCours, tuto, instrus: fInstrus, sons: fSons, amis: fAmis, carriere: fCarriere, talents: fTalents, reglages: fReglages, contacts, TOUCHE, simple, logements: fLogements, partie: choisirPartie, peindre };
 })();

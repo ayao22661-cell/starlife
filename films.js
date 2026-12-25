@@ -105,36 +105,37 @@ window.REGLAGES_FILMS = {
 
     // ───────── CHOISIR ─────────
     function choisir(ou, r) {
-        Monde.feuille('🎬', L('À l’affiche', 'Now showing', 'Em cartaz', 'Im Programm'), FILMS.map(f => ({ img: Monde.VIDE, nom: proteger(titre(f)), note: `${min(duree(f))}<br>${Object.entries(gains(f)).map(([k, v]) => `${IC[k]}+${v}`).join(' ')}`, v: etat(f) || (ou === 'cinema' ? Monde.prix(R.place) : '▶'), fn: () => { Monde.fermer(); regarder(f.id, ou, r); } })));
-        $('feuille-corps').classList.add('films'); $('feuille-corps').querySelectorAll('.tuile img').forEach((e, i) => { e.dataset.film = FILMS[i].id; }); affiches();
+        Monde.feuille('🎬', L('À l’affiche', 'Now showing', 'Em cartaz', 'Im Programm'), FILMS.map(f => ({ img: Monde.VIDE, nom: proteger(titre(f)), note: `${min(duree(f))}<br>${Object.entries(gains(f)).map(([k, v]) => `${IC[k]}+${v}`).join(' ')}`, v: etat(f) || (ou === 'cinema' ? Monde.prix(R.place) : '▶'), fn: () => { Monde.fermer(); regarder(f.id, ou, r); } })).concat(ou === 'tele' ? [{ ic: '📺', nom: L('Zapper', 'Channel surf', 'Zapear', 'Zappen'), note: L('Six chaînes', 'Six channels', 'Seis canais', 'Sechs Sender'), v: '▶', fn: () => { Monde.fermer(); X.ouvrir('tele'); } }] : []));
+        $('feuille-corps').classList.add('films'); $('feuille-corps').querySelectorAll('.tuile img').forEach((e, i) => { if (FILMS[i]) e.dataset.film = FILMS[i].id; }); affiches();
     }
     X.ECRANS.films = () => { X.ecran(`🎬 ${L('Films', 'Films', 'Filmes', 'Filme')}`, `<div class="f-liste">${FILMS.map(f => `<button onclick="Films.regarder('${f.id}','tel')"><img data-film="${f.id}" src="${Monde.VIDE}" alt=""><span><b>${proteger(titre(f))}</b><small>${min(duree(f))} ${etat(f)}</small>${L(...f.r)}</span></button>`).join('')}</div>`); affiches(); };
 
     // ───────── REGARDER ─────────
     const lecteur = new Audio(); lecteur.volume = .45; lecteur.loop = true;
     const attendre = ms => new Promise(ok => setTimeout(ok, document.hidden ? 0 : ms));
-    let enSeance = false;
-    async function regarder(id, ou, r) {
-        const f = film(id); if (!f || enSeance || cinema || Monde.occupe()) return;
+    let enSeance = false, vuEnEntier = false;
+    async function regarder(id, ou, r, apres) {
+        const f = id.plans ? id : film(id); if (!f || enSeance || cinema || Monde.occupe()) return;
         if (!Stage3D.canPlay()) return notify('3D ✕');
-        const prix = ou === 'cinema' ? R.place : 0, D = duree(f);
+        const prix = ou === 'cinema' ? R.place * Ensemble.places() : 0, D = duree(f);
         if (prix && game.player.cash < convertPrice(prix)) return Guide.manque('argent', convertPrice(prix));
-        const e = fiche(id), depart = e.pos > 4 && e.pos < D - 4 ? e.pos : 0;
+        const e = f.clip ? { pos: 0 } : fiche(id), depart = e.pos > 4 && e.pos < D - 4 ? e.pos : 0;
         if (ou === 'tel') Monde.fermer();
-        enSeance = true;
+        enSeance = true; vuEnEntier = false;
         try { await Monde.seul(async () => {
             const musique = isMusicPlaying, salle = ou === 'cinema', app = document.querySelector('.app-container'), z = document.createElement('div'); let assis = null, P = null, fini, pause = false, horloge = 0, bulles = 0, entier = false;
             cinema = true;
-            if (musique) { toggleMusic(); lecteur.src = encodeURI(PISTES[f.piste] + '.m4a'); lecteur.play().catch(() => {}); }
-            z.id = 'film'; z.innerHTML = `<div class="f-haut"><b>${proteger(titre(f))}</b><button id="f-x" aria-label="${L('Quitter', 'Leave', 'Sair', 'Beenden')}">×</button></div><p id="f-carton" class="va">🍿<br>${proteger(titre(f))}</p><p id="f-texte"></p>
+            if (musique) toggleMusic(); // ce qu'on regarde a toujours sa musique, même si celle du jeu est coupée
+            lecteur.src = encodeURI(PISTES[f.piste] + '.m4a'); lecteur.play().catch(() => {});
+            z.id = 'film'; z.innerHTML = `<div class="f-haut"><b>${proteger(titre(f))}</b><button id="f-x" aria-label="${L('Quitter', 'Leave', 'Sair', 'Beenden')}">×</button></div><p id="f-carton" class="va">${f.clip ? '🎬' : '🍿'}<br>${proteger(titre(f))}</p><p id="f-texte"></p>
                 <div class="f-bas"><button id="f-pause" aria-label="Pause">⏸</button><i><u id="f-barre"></u></i><small id="f-temps">0:00</small>${salle ? `<button id="f-vue" aria-label="${L('Changer de vue', 'Change view', 'Mudar visão', 'Ansicht')}">🔍</button>` : ''}</div>`;
             app.appendChild(z); app.classList.add('au-film'); z.classList.toggle('salle', salle);
             const but = new Promise(ok => { fini = ok; });
-            $('f-pause').onclick = () => { pause = !pause; if (P) P.pause(pause); $('f-pause').textContent = pause ? '▶' : '⏸'; if (musique) pause ? lecteur.pause() : lecteur.play().catch(() => {}); };
+            $('f-pause').onclick = () => { pause = !pause; if (P) P.pause(pause); $('f-pause').textContent = pause ? '▶' : '⏸'; pause ? lecteur.pause() : lecteur.play().catch(() => {}); };
             $('f-x').onclick = () => fini(false); let grand = false;
             if (salle) $('f-vue').onclick = () => { grand = !grand; z.classList.toggle('salle', !grand); if (P) P.salle(!grand); $('f-vue').textContent = grand ? '🍿' : '🔍'; };
             try {
-                if (salle) { assis = Stage3D.installer(r, 'assis', 1e6); await attendre(1500); Stage3D.nuit(.8); }
+                if (salle) { assis = Stage3D.installer(r, 'assis', 1e6); Ensemble.asseoir(r); await attendre(1500); Stage3D.nuit(.8); }
                 P = Stage3D.projeter(bobine(f), { salle: salle && !grand, depuis: depart, surPlan: (p, i) => { $('f-carton').classList.remove('va'); const t = $('f-texte'); t.textContent = L(...p.t); t.classList.remove('va'); void t.offsetWidth; t.classList.add('va'); }, fin: ok => fini(ok) });
                 P.pause(pause);
                 horloge = setInterval(() => { const t = P.temps(); $('f-barre').style.width = t / D * 100 + '%'; $('f-temps').textContent = `${min(t)} / ${min(D)}`; if (salle && !grand && !pause && t - bulles > 6) { bulles = t; Monde.bulle(au(Stage3D.acteurs()), au(['😂', '😮', '🥰', '🍿', '🤩', '🥹']), 1500); } }, 250);
@@ -142,12 +143,13 @@ window.REGLAGES_FILMS = {
                 if (entier) { $('f-texte').textContent = ''; $('f-carton').innerHTML = `${L('Fin', 'The End', 'Fim', 'Ende')}<small>${proteger([...new Set(Object.values(f.roles).map(q => q === 'moi' ? game.player.name : X.nom(q)))].join(' · '))}</small>`; $('f-carton').classList.add('va'); await attendre(2600); }
             } finally {
                 clearInterval(horloge); e.pos = P && !entier ? P.temps() : 0; if (P) P.fin(); lecteur.pause();
-                if (salle) { Stage3D.nuit(0); Stage3D.lever(); await assis; }
+                if (salle) { Stage3D.nuit(0); await Ensemble.sortie(((entier ? D : e.pos) - depart) / D); Stage3D.lever(); await assis; }
                 z.remove(); app.classList.remove('au-film'); cinema = false; if (musique) toggleMusic();
             }
+            vuEnEntier = entier; if (f.clip) return; // clips et émissions : medias.js s'occupe du reste
             if (entier) e.fini = 1;
             bilan(f, e, ((entier ? D : e.pos) - depart) / D, ou, prix, entier);
-        })(); } finally { enSeance = false; }
+        })(); } finally { enSeance = false; } if (apres) apres(vuEnEntier);
     }
     // Ce qu'on a vu compte : tout le film, tout le bien
     function bilan(f, e, part, ou, prix, entier) {
@@ -156,7 +158,7 @@ window.REGLAGES_FILMS = {
         if (prix) game.player.cash -= convertPrice(prix);
         const plein = s.cine.n < R.parJour ? 1 : .3, b = {}; s.cine.n += part; s.tele = (s.tele || 0) + 1;
         Object.entries(gains(f)).forEach(([k, v]) => { const n = Math.round(v * part * plein * (ou === 'cinema' ? 1.4 : 1)); if (n) b[k] = n; });
-        if (ou === 'cinema' && Monde.aDeux(Math.round(12 * part))) b.social = (b.social || 0) + Math.round(20 * part);
+        // Le lien avec tes invités est compté dans ensemble.js
         Monde.faire({ h: Math.max(.3, part), b });
         if (e.fini && !e.prime) { e.prime = 1; s.pieces += 2; notify(`🎬 ${proteger(titre(f))} ✓  🪙+2`, 'success'); updateUI(); }
         sauver();

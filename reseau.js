@@ -71,10 +71,17 @@ window.REGLAGES_RESEAU = {
     const MONDE = ['#3E2415', '#6B4428', '#A06B42', '#C9935F', '#E2B488', '#ECC6A0'], VET = ['#E23B2E', '#FFB81C', '#12804F', '#1767B3', '#8A5BD6', '#E86AA6', '#17A2A2', '#F2F2EA', '#F77F00'];
     const abonne = n => { const s = h('s' + n) % 2 ? 'f' : 'm', l = s === 'f' ? F_ : M_; return { s, n: l[h('n' + n) % 16] + SUITE[h('x' + n) % 16] }; };
     const etoile = q => q.startsWith('s:') ? STARS[q.slice(2)] : null;
-    const nom = q => etoile(q) ? etoile(q).n : abonne(q.slice(2)).n;
+    // Les comptes d'infos : ils racontent ce qui se passe
+    const MEDIAS = {
+        potins: { n: 'Kiwi Potins', abo: 31e5, job: ['Les potins gentils 🥝', 'Friendly gossip 🥝', 'Fofocas do bem 🥝', 'Netter Klatsch 🥝'], look: ['femme6', '#C9935F', '#C0263A', '#2E9E5B', 'puffs', ['lunettesfete']] },
+        radio: { n: 'Radio Vibz', abo: 74e5, job: ['La musique, tout de suite 📻', 'Music, right now 📻', 'Música, agora mesmo 📻', 'Musik, sofort 📻'], look: ['homme2', '#845734', '#120C0A', '#1767B3', 'locks', ['casque']] },
+        clash: { n: 'Top Clash', abo: 52e5, job: ['Tous les clashs, zéro méchanceté 🥊', 'All the clashes, zero meanness 🥊', 'Todos os duelos, zero maldade 🥊', 'Alle Clashs, null Gemeinheit 🥊'], look: ['homme6', '#E2B488', '#8A5BD6', '#F77F00', 'crete', []] }
+    };
+    const media = q => q.startsWith('m:') ? MEDIAS[q.slice(2)] : null;
+    const nom = q => etoile(q) || media(q) ? (etoile(q) || media(q)).n : abonne(q.slice(2)).n;
     function spec(q) {
-        const e = etoile(q);
-        if (e) { const [m, peau, chev, haut, cheveux, porte] = e.look; return { m, peau, chev, haut, sexe: e.s, h: e.s === 'f' ? 1.7 : 1.8, porte, visage: Object.assign(Visage.auHasard(e.s, h(q) % 900), { peau, chev, cheveux, barbe: q === 's:sava' ? 'courte' : q === 's:momo' ? 'moustache' : 'aucune', bouche: 'rire' }) }; }
+        const e = etoile(q) || media(q) && Object.assign({ s: q === 'm:potins' ? 'f' : 'm' }, media(q));
+        if (e) { const [m, peau, chev, haut, cheveux, porte, tenue] = e.look, w = tenue && Modes.MONDE.find(x => x.id === tenue); return { ...(w ? Modes.look(w, e.s) : {}), ...(w ? {} : { m, haut }), peau, chev, sexe: e.s, h: e.s === 'f' ? 1.7 : 1.8, porte, visage: Object.assign(Visage.auHasard(e.s, h(q) % 900), { peau, chev, cheveux, barbe: q === 's:sava' ? 'courte' : q === 's:momo' ? 'moustache' : 'aucune', bouche: 'rire' }) }; }
         if (q === 'moi') return specJoueur(S().profil);
         if (q === 'fan') q = 'f:0';
         if (!q.startsWith('f:')) return Monde.specDe(q);
@@ -88,21 +95,21 @@ window.REGLAGES_RESEAU = {
     const lien = q => E().stars[q] = E().stars[q] || { l: 0, f: 0 };
     const seuil = q => etoile(q) ? etoile(q).seuil : Math.max(100, Math.round(Artistes.fans(q) / 30));
     const suivi = q => { const v = E().suivis[q]; return v !== undefined ? !!v : ['fam', 'amour', 'manager'].includes(q) || !!(ami(q) && ami(q).ami > 0); };
-    const meSuit = q => celebre(q) ? !!(E().stars[q] || {}).f : ami(q) ? ami(q).ami >= 15 : q.startsWith('f:') || q !== 'moi';
+    const meSuit = q => celebre(q) ? !!(E().stars[q] || {}).f : ami(q) ? ami(q).ami >= 15 : !media(q) && (q.startsWith('f:') || q !== 'moi');
     const starsQuiSuivent = () => Object.keys(E().stars).filter(q => E().stars[q].f && X.nom(q));
     const amisQuiSuivent = () => Monde.contacts().map((c, i) => 'g' + i).filter(meSuit);
     const mesAbonnes = () => p().fans + 1 + amisQuiSuivent().length + starsQuiSuivent().length;
     const mesSuivis = () => { const l = new Set(Object.keys(E().suivis)); Monde.contacts().forEach((c, i) => l.add('g' + i)); ['fam', 'amour', 'manager'].forEach(q => X.nom(q) && l.add(q)); return [...l].filter(q => suivi(q) && X.nom(q)); };
-    const abonnesDe = q => etoile(q) ? etoile(q).abo : q === 'moi' ? mesAbonnes() : q.startsWith('r:') ? Artistes.fans(q) : 20 + h(q) % 400;
-    const badge = q => etoile(q) || (q === 'moi' && p().fans >= 1e4) ? '<i class="t-ok">✓</i>' : '';
-    const bio = q => etoile(q) ? `${etoile(q).f} ${L(...etoile(q).job)}` : q === 'moi' ? `🎤 ${L('Artiste', 'Artist', 'Artista', 'Künstler:in')}` : q.startsWith('r:') ? Artistes.metier(q) : ami(q) ? `👥 ${Math.round(ami(q).ami)} %` : q.startsWith('f:') ? `🎵 ${L('Fan de toi', 'Your fan', 'Seu fã', 'Fan von dir')}` : '❤️';
+    const abonnesDe = q => etoile(q) || media(q) ? (etoile(q) || media(q)).abo : q === 'moi' ? mesAbonnes() : q.startsWith('r:') ? Artistes.fans(q) : 20 + h(q) % 400;
+    const badge = q => (Artistes.fiche(q) || {}).vrai ? '<i class="t-ok vrai">🎮</i>' : etoile(q) || media(q) || (q === 'moi' && p().fans >= 1e4) ? '<i class="t-ok">✓</i>' : '';
+    const bio = q => media(q) ? L(...media(q).job) : etoile(q) ? `${etoile(q).f} ${L(...etoile(q).job)}` : q === 'moi' ? `🎤 ${L('Artiste', 'Artist', 'Artista', 'Künstler:in')}` : q.startsWith('r:') ? Artistes.metier(q) : ami(q) ? `👥 ${Math.round(ami(q).ami)} %` : q.startsWith('f:') ? `🎵 ${L('Fan de toi', 'Your fan', 'Seu fã', 'Fan von dir')}` : '❤️';
 
     // ───────── IMAGES ─────────
     // Un cadre vide, rempli par la 3D quand il arrive à l'écran
-    const image = (sc, q, o = {}) => { const P = PLATEAUX[sc] ? sc : 'scene', film = PLATEAUX[P].vid && !o.fixe; return `<div class="t-photo t-cliche" data-sc="${P}" data-q="${proteger(q)}" data-av="${proteger(o.avec || '')}" data-n="${film ? 12 : 1}" style="filter:${o.filtre || 'none'}">${PLATEAUX[P].vid && o.fixe ? '<b>▶</b>' : ''}</div>`; };
+    const image = (sc, q, o = {}) => { const P = PLATEAUX[sc] ? sc : 'scene', film = PLATEAUX[P].vid && !o.fixe; return `<div class="t-photo t-cliche" data-sc="${P}" data-q="${proteger(q)}" data-av="${proteger(o.avec || '')}" data-n="${film ? o.grand ? 8 : 12 : 1}" style="filter:${o.filtre || 'none'}">${PLATEAUX[P].vid && o.fixe ? '<b>▶</b>' : ''}</div>`; };
     function remplir(e) {
         const d = e.dataset, qui = [spec(d.q)]; if (d.av) qui.push(spec(d.av));
-        Stage3D.cliche(d.sc, qui, +d.n, () => e.isConnected && X.ouvert()).then(u => { if (!e.isConnected) return; if (!u) { e.essais = (e.essais || 0) + 1; if (e.essais < 3) remplir(e); return; } e.classList.toggle('film', d.n > 1); e.style.backgroundImage = `url(${u})`; e.classList.add('pret'); });
+        Stage3D.cliche(d.sc, qui, +d.n, () => e.isConnected && X.ouvert()).then(u => { if (!e.isConnected) return; if (!u) { e.essais = (e.essais || 0) + 1; if (e.essais < 3) remplir(e); return; } e.classList.toggle('film', d.n > 1); e.classList.toggle('huit', d.n === '8'); e.style.backgroundImage = `url(${u})`; e.classList.add('pret'); });
     }
     let oeil = null;
     function developper(zone) {
@@ -115,7 +122,7 @@ window.REGLAGES_RESEAU = {
     // ───────── SUIVRE ─────────
     const bouton = q => q === 'moi' ? '' : `<button class="t-suivre ${suivi(q) ? 'oui' : ''}" onclick="Reseau.suivre('${proteger(q)}')">${suivi(q) ? '✓ ' + L('Suivi', 'Following', 'Seguindo', 'Gefolgt') : '＋ ' + L('Suivre', 'Follow', 'Seguir', 'Folgen')}</button>`;
     function suivre(q) {
-        const t = E(), avant = suivi(q); t.suivis[q] = avant ? 0 : 1;
+        const t = E(), avant = suivi(q); t.suivis[q] = avant ? 0 : 1; if (!avant && window.EnLigne) EnLigne.suivi(q);
         if (!avant && q.startsWith('f:') && !(t.payes || []).includes(q) && (t.retours || 0) < R.retoursPayes) { t.retours = (t.retours || 0) + 1; t.payes = [...(t.payes || []), q].slice(-60); X.gagner({ fans: .15, moral: 1 }); }
         else if (!avant && celebre(q)) { lien(q).l = Math.max(lien(q).l, 5); X.son(880, .1); verifier(q); }
         sauver(); X.redessiner();
@@ -182,7 +189,7 @@ window.REGLAGES_RESEAU = {
     }
 
     // ───────── LES ÉCRANS ─────────
-    const nav = on => `<nav class="t-nav">${[['vibz', '🏠', L('Fil', 'Feed', 'Feed', 'Feed')], ['chercher', '🔍', L('Découvrir', 'Discover', 'Descobrir', 'Entdecken')], ['publier', '➕', L('Publier', 'Post', 'Postar', 'Posten')], ['notes', '🔔', L('Notifications', 'Notifications', 'Notificações', 'Mitteilungen')], ['profil', '👤', L('Mon profil', 'My profile', 'Meu perfil', 'Mein Profil')]].map(([e, ic, n]) => `<button class="${e === on ? 'is-on' : ''}" onclick="Telephone.va('${e}'${e === 'profil' ? `,'moi'` : ''})" aria-label="${n}">${ic}${e === 'notes' && nouvelles() ? `<u>${nouvelles()}</u>` : ''}</button>`).join('')}</nav>`;
+    const nav = on => `<nav class="t-nav">${[['vibz', '🏠', L('Fil', 'Feed', 'Feed', 'Feed')], ['chercher', '🔍', L('Découvrir', 'Discover', 'Descobrir', 'Entdecken')], ['nouveau', '➕', L('Créer', 'Create', 'Criar', 'Erstellen')], ['clips', '🎬', L('Clips', 'Clips', 'Clipes', 'Clips')], ['profil', '👤', L('Mon profil', 'My profile', 'Meu perfil', 'Mein Profil')]].map(([e, ic, n]) => `<button class="${e === on ? 'is-on' : ''}" onclick="Telephone.va('${e}'${e === 'profil' ? `,'moi'` : ''})" aria-label="${n}">${ic}</button>`).join('')}</nav>`;
     const suggestions = () => {
         const l = parRang().filter(q => !suivi(q)).slice(0, 8); if (!l.length) return '';
         return `<h4 class="t-sous">🌟 ${L('Stars à suivre', 'Stars to follow', 'Estrelas para seguir', 'Stars zum Folgen')}</h4><div class="t-bande">${l.map(q => `<div class="t-carteq"><button onclick="Telephone.va('profil','${q}')">${X.tete(q)}<b>${X.nom(q)}${badge(q)}</b><small>${bio(q)}</small><small>${nbCourt(abonnesDe(q))} 👤</small></button>${bouton(q)}</div>`).join('')}</div>`;
@@ -194,25 +201,25 @@ window.REGLAGES_RESEAU = {
     X.ECRANS.vibz = () => {
         const l = X.parus(), sug = suggestions(), i = mesSuivis().some(etoile) ? 2 : 0, posts = l.map(X.post);
         if (sug) posts.splice(Math.min(i, posts.length), 0, sug);
-        X.ecran(`📸 Vibz <button class="t-direct" onclick="Telephone.va('direct')">🔴 ${L('Direct', 'Live', 'Ao vivo', 'Live')}</button>`, `${stories()}<p class="t-tend">🔥 ${L('Tendance du jour', 'Trending today', 'Em alta hoje', 'Heute im Trend')} : <b>${X.tendance()}</b></p>${posts.join('')}${nav('vibz')}`, 'vibz');
+        X.ecran(`📸 Vibz <button class="t-direct" onclick="Telephone.va('direct')">🔴 ${L('Direct', 'Live', 'Ao vivo', 'Live')}</button>`, `${stories()}${Buzz.bandeau()}<p class="t-tend">🔥 ${L('Tendance du jour', 'Trending today', 'Em alta hoje', 'Heute im Trend')} : <b>${X.tendance()}</b></p>${posts.join('')}${nav('vibz')}`, 'vibz');
         X.badge(); sauver();
     };
     X.ECRANS.chercher = () => {
         const j = S().tours || 0, rivaux = Clash.adversaires().slice(-3).map(r => 'r:' + r.name), qs = [...Object.keys(STARS).map(k => 's:' + k), ...rivaux, 'f:' + (j * 7 + 3), 'f:' + (j * 7 + 5)];
         const cases = qs.map((q, i) => [q, (h(q, j) + i) % (etoile(q) ? 3 : 9)]).sort((a, b) => h(a[0], j) - h(b[0], j)).slice(0, 15);
-        X.ecran(`🔍 ${L('Découvrir', 'Discover', 'Descobrir', 'Entdecken')}`, `${Artistes.page(`<button class="t-versartistes" onclick="Telephone.va('artistes')">🏆 <b>${L('Tous les artistes', 'All artists', 'Todos os artistas', 'Alle Musikstars')}</b> ›</button>${suggestions()}<div class="t-grille">${cases.map(([q, k]) => `<button onclick="Reseau.voir('${proteger(q)}',${k})" aria-label="${proteger(X.nom(q))}">${image(galerie(q)[k][0], q, { fixe: 1 })}</button>`).join('')}</div>`)}${nav('chercher')}`, 'vibz');
+        X.ecran(`🔍 ${L('Découvrir', 'Discover', 'Descobrir', 'Entdecken')}`, `${Artistes.page(`<button class="t-versartistes" onclick="Telephone.va('artistes')">🏆 <b>${L('Tous les artistes', 'All artists', 'Todos os artistas', 'Alle Musikstars')}</b> ›</button>${Vibz.explorer()}${suggestions()}<div class="t-grille">${cases.map(([q, k]) => `<button onclick="Reseau.voir('${proteger(q)}',${k})" aria-label="${proteger(X.nom(q))}">${image(galerie(q)[k][0], q, { fixe: 1 })}</button>`).join('')}</div>`)}${nav('chercher')}`, 'vibz');
     };
     X.ECRANS.voir = cle => { const x = trouver(cle); if (!x) return X.va('vibz'); X.ecran(proteger(X.nom(x.qui)), X.post(x) + nav(''), 'vibz'); };
     X.ECRANS.profil = q => {
         const moi = q === 'moi', miens = X.parus().filter(x => x.qui === 'moi'), c = celebre(q), s = c && lien(q), g = moi ? [] : galerie(q);
         const nb = [[moi ? miens.length : 9 + h(q) % 300, L('photos', 'posts', 'fotos', 'Fotos'), ''], [nbCourt(abonnesDe(q)), L('abonnés', 'followers', 'seguidores', 'Follower'), moi ? 'abonnes' : ''], [moi ? mesSuivis().length : 12 + h(q, 3) % 250, L('suivis', 'following', 'seguindo', 'gefolgt'), moi ? 'suivis' : '']];
         const but = (ic, a, b, t) => `<div class="t-but"><span>${ic}</span><div><i style="width:${Math.min(100, a / b * 100)}%"></i></div><b>${t}</b></div>`;
-        const pasEncore = c && !s.f ? `<div class="t-objectif"><b>${L('Pour être suivi en retour', 'To get a follow back', 'Para ser seguido de volta', 'Damit du zurückverfolgt wirst')}</b>${but('⭐', p().fans, seuil(q), `${nbCourt(p().fans)}/${nbCourt(seuil(q))}`)}${but('❤️', s.l, R.lienStar, `${Math.min(s.l, R.lienStar)}/${R.lienStar}`)}<small>${L('Suis, aime et commente ses photos.', 'Follow, like and comment.', 'Siga, curta e comente.', 'Folgen, liken und kommentieren.')}</small></div>` : '';
+        const pasEncore = c && !s.f && !(Artistes.fiche(q) || {}).vrai ? `<div class="t-objectif"><b>${L('Pour être suivi en retour', 'To get a follow back', 'Para ser seguido de volta', 'Damit du zurückverfolgt wirst')}</b>${but('⭐', p().fans, seuil(q), `${nbCourt(p().fans)}/${nbCourt(seuil(q))}`)}${but('❤️', s.l, R.lienStar, `${Math.min(s.l, R.lienStar)}/${R.lienStar}`)}<small>${L('Suis, aime et commente ses photos.', 'Follow, like and comment.', 'Siga, curta e comente.', 'Folgen, liken und kommentieren.')}</small></div>` : '';
         const duo = c && s.f, attente = Math.max(0, R.joursDuo - (S().tours - (E().duo ?? -99)));
         X.ecran('', `<div class="t-haut">${X.tete(q)}<div>${nb.map(([n, t, e]) => `<button ${e ? `onclick="Telephone.va('${e}')"` : 'disabled'}><b>${n}</b>${t}</button>`).join('')}</div></div>
             <h3 class="t-nomp">${proteger(X.nom(q))}${badge(q)}</h3><p class="t-bio">${bio(q)}${!moi && meSuit(q) ? ` · <em>${L('te suit', 'follows you', 'segue você', 'folgt dir')}</em>` : ''}</p>
             <div class="t-duo">${moi ? `<button class="btn" onclick="Telephone.va('publier')">＋ ${L('Publier', 'Post', 'Postar', 'Posten')}</button>` : bouton(q)}${!moi && (meSuit(q) || T().conv[q]) ? `<button class="t-suivre oui" onclick="Telephone.va('conv','${proteger(q)}')">💬 ${L('Message', 'Message', 'Mensagem', 'Nachricht')}</button>` : ''}</div>
-            ${duo ? `<button class="btn large" ${attente ? 'disabled' : ''} onclick="Reseau.duo('${q}')">🤳 ${L('Photo ensemble', 'Photo together', 'Foto juntos', 'Foto zusammen')} ${attente ? `⏳ ${attente} ${L('j', 'd', 'd', 'T.')}` : '−10⚡'}</button>` : ''}${pasEncore}${Artistes.bloc(q)}
+            ${duo ? `<button class="btn large" ${attente ? 'disabled' : ''} onclick="Reseau.duo('${q}')">🤳 ${L('Photo ensemble', 'Photo together', 'Foto juntos', 'Foto zusammen')} ${attente ? `⏳ ${attente} ${L('j', 'd', 'd', 'T.')}` : '−10⚡'}</button>` : ''}${pasEncore}${Artistes.bloc(q)}${Vibz.profil(q)}
             <div class="t-grille">${moi ? miens.map(x => `<button onclick="Telephone.va('voir','${x.cle || 't' + x.t}')" aria-label="Photo">${x.img ? `<img src="${x.img}" alt="">` : image(x.sc, 'moi', { avec: x.avec, fixe: 1 })}</button>`).join('') || `<p class="t-rien">${L('Publie ta première photo !', 'Post your first photo!', 'Poste sua primeira foto!', 'Poste dein erstes Foto!')}</p>` : g.map((x, k) => `<button onclick="Reseau.voir('${proteger(q)}',${k})" aria-label="Photo ${k + 1}">${image(x[0], q, { fixe: 1 })}</button>`).join('')}</div>${nav(moi ? 'profil' : '')}`, 'vibz');
     };
     const ligne = q => `<div>${`<button class="t-qui" onclick="Telephone.va('profil','${proteger(q)}')">${X.tete(q)}<span><b>${proteger(X.nom(q))}${badge(q)}</b><small>${bio(q)}</small></span></button>`}${bouton(q)}</div>`;
@@ -255,5 +262,5 @@ window.REGLAGES_RESEAU = {
         addNews(`🤳 ${p().name} & ${X.nom(q)}`); X.va('vibz');
     }
 
-    window.Reseau = { ligne, lienDe: q => E().stars[q], STARS, LIEUX, nom, spec, celebre, suivi, suivre, lier, badge, bouton, image, developper, nouvelles, matin, messageStar, abonner, public: public_, proches, voir, reagir, maStory, duo, note, ranger: () => { if (oeil) oeil.disconnect(); } };
+    window.Reseau = { TOUS, MEDIAS, suggestions, stories, ligne, nav, lienDe: q => E().stars[q], STARS, LIEUX, nom, spec, celebre, suivi, suivre, lier, badge, bouton, image, developper, nouvelles, parRang, matin, messageStar, abonner, public: public_, proches, voir, reagir, maStory, duo, note, ranger: () => { if (oeil) oeil.disconnect(); } };
 })();
