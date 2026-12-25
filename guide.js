@@ -84,7 +84,7 @@
     }[o]}</p>`;
     // Une activité du jeu, avec ses vrais gains
     function tuile(id, img, lieu, repere) {
-        const a = Monde.act(id), c = a.cash > 0 ? ` 💰+${nbCourt(convertPrice(a.cash))}` : '', f = p().level < a.reqLevel, d = Temps.dejaFait(id);
+        const a = Monde.act(id), c = a.cash > 0 ? ` 💰+${nbCourt(gainAct(a))}` : '', f = p().level < a.reqLevel, d = Temps.dejaFait(id);
         return { img: Monde.ap(img), nom: a.title, note: `${a.buzz > 0 ? `🔥+${a.buzz} ` : ''}${a.fans ? `⭐+${nbCourt(a.fans)}` : ''}${c}`, v: f ? `🔒 📈${a.reqLevel}` : d ? '✓ ☀️' : '👆', off: f || d, aide: () => d ? manque('demain') : notify(`📈 ${a.reqLevel}`), fn: va(lieu, repere) };
     }
     function comment(o) {

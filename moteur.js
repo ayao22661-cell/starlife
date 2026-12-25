@@ -275,6 +275,8 @@ function closeShareCard() {
 // ─────────────────────────────────────────────
 // ACTIVITÉS
 // ─────────────────────────────────────────────
+// Ce que rapporte une activité : le petit boulot suit le salaire minimum du pays (metiers.js)
+const gainAct = a => a.id === 'gombo' ? Metiers.auSmig(a.cash) : convertPrice(a.cash);
 function performAction(act) {
     if (act.id === 'n3_clip') return Telephone.ouvrir('tournage');
     if (act.id === 'clash_cible') { launchTargetedClash(); return; }
@@ -282,7 +284,7 @@ function performAction(act) {
     Temps.fait(act.id); Sim.etat().activites = (Sim.etat().activites || 0) + 1;
     const p = game.player;
     p.energy = Math.min(p.energyMax, p.energy - act.energy);
-    p.cash += act.cash < 0 ? -convertPrice(-act.cash) : convertPrice(act.cash);
+    p.cash += act.cash < 0 ? -convertPrice(-act.cash) : gainAct(act);
     p.buzz += act.buzz;
     p.fans += Math.floor(act.fans * REGLAGES_TEMPS.fansActivite * getMultiplier('fans_multiplier'));
     Temps.avancer(REGLAGES_TEMPS.activite);

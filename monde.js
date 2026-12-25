@@ -771,7 +771,7 @@
     const IC_ACT = { promo_playlist: ['casque'], radio: ['micro'], n3_tv: ['tele'], n3_clip: ['camera'], n3_caritatif: ['petitescene'], n4_feat: ['avion'], n4_doc: ['camera'], n5_label: ['trophee'], n5_tournee: ['van'], n2_live: ['telephone'], n2_ecole: ['guitare'] };
     function fPromo() {
         feuille('📣', '', Object.keys(IC_ACT).map(act).sort((a, b) => a.reqLevel - b.reqLevel).map(a => {
-            const c = a.cash < 0 ? -convertPrice(-a.cash) : convertPrice(a.cash), f = p().level < a.reqLevel;
+            const c = a.cash < 0 ? -convertPrice(-a.cash) : gainAct(a), f = p().level < a.reqLevel;
             return { img: ap(IC_ACT[a.id][0]), nom: a.title, note: [`🔥+${a.buzz}`, a.fans ? `⭐+${nbCourt(a.fans)}` : ''].join(' '), v: f ? `🔒 📈${a.reqLevel}` : Temps.dejaFait(a.id) ? '✓ ☀️' : `−${a.energy}⚡ ${c ? (c > 0 ? '+' : '−') + nbCourt(Math.abs(c)) + symbole() : ''}`, off: f || Temps.dejaFait(a.id) || p().energy < a.energy || p().cash < -c, aide: () => Temps.dejaFait(a.id) ? Guide.manque('demain') : f ? notify(`📈 ${a.reqLevel}`) : p().energy < a.energy ? Guide.manque('energie', a.energy) : Guide.manque('argent', -c), fn: () => { fermer(); activite(a.id); } };
         }));
     }

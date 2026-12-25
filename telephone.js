@@ -375,7 +375,7 @@ window.REGLAGES_TELEPHONE = {
     const ecrit = (c, t, moi, de) => { c.l.push(de ? { t, moi: 0, de } : { t, moi: moi ? 1 : 0 }); while (c.l.length > 24) c.l.shift(); };
     const de = (c, k) => c.qui ? c.qui[k % c.qui.length] : '';
     function recevoir(q, id) {
-        const s = SCENES.find(x => x[0] === id), c = conv(q); if (!s || c.q) return;
+        if (window.EnLigne && EnLigne.vrai(q)) return; const s = SCENES.find(x => x[0] === id), c = conv(q); if (!s || c.q) return;
         if (q === 'grp') { c.qui = Monde.contacts().map((x, i) => 'g' + i).filter(x => contact(x).ami > 0).sort(() => Math.random() - .5).slice(0, 3); if (!c.qui.length) return; }
         ecrit(c, s[3], false, de(c, 0)); (s[5] || []).forEach(([k, t]) => ecrit(c, t, false, de(c, k))); c.q = id; c.non = 1; c.le = now();
         if (ici === 'conv' && ouvert && pile[pile.length - 1][1][0] === q) return aller_('conv', q);
@@ -397,7 +397,7 @@ window.REGLAGES_TELEPHONE = {
     let ecritEnCours = '';
     ECRANS.conv = q => {
         const c = conv(q), s = SCENES.find(x => x[0] === c.q), g = contact(q), i = g ? +q.slice(1) : -1;
-        c.non = 0; badge();
+        c.non = 0; badge(); if (window.EnLigne && EnLigne.vrai(q)) return EnLigne.conversation(q, c);
         const act = [];
         if (!s && !ecritEnCours) {
             if (/^[sfg]:?/.test(q) && q !== 'grp') act.push(['profil', `📸 ${L('Voir son profil', 'See profile', 'Ver perfil', 'Profil ansehen')}`]);
