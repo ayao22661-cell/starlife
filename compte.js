@@ -1,28 +1,27 @@
 /**
  * STARLIFE — Mon compte (facultatif) : la même partie sur tous ses appareils.
  * Sans compte, rien ne change : la partie reste sur l'appareil et le jeu marche hors ligne.
- * L'e-mail et le mot de passe ne quittent jamais l'appareil : on envoie seulement leurs empreintes.
+ * Ni e-mail ni mot de passe : un code de connexion. Un nouvel appareil donne le code, puis un appareil déjà connecté l'autorise.
  * Les photos (visage, dessins) restent aussi sur l'appareil.
  */
 (function () {
     'use strict';
-    const R = { minutes: 2, retour: 60, attente: 4500, tours: 310000 };
+    const R = { minutes: 2, retour: 60, attente: 4500, guet: 5 };
     const L = (...a) => window.T(a), A = !!window.AndroidBridge, CLE = 'starlife_compte', PRE = 'buzzkingSim_';
     const lire = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
-    let st = lire(CLE), occupe = false, dernier = 0, fige = false;
+    let st = lire(CLE), occupe = false, dernier = 0, fige = false, porte = []; // porte : les appareils qui demandent à entrer
     const garder = () => st ? localStorage.setItem(CLE, JSON.stringify(st)) : localStorage.removeItem(CLE);
     const url = () => window.EnLigne && EnLigne.serveur(), actif = () => !!(st && st.j), dispo = () => !!(url() && window.crypto && crypto.subtle && window.CompressionStream && window.DecompressionStream);
 
     // ───────── EMPREINTES ─────────
     const oct = t => new TextEncoder().encode(t), hexa = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-    async function lente(secret, sel) { const k = await crypto.subtle.importKey('raw', oct(secret), 'PBKDF2', false, ['deriveBits']); return hexa(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: oct(sel), iterations: R.tours }, k, 256)); }
-    const propre = e => String(e).trim().toLowerCase().normalize('NFC'), bonne = e => /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length < 255;
-    const cles = async (e, m) => { const [c, k] = await Promise.all([lente(e, 'starlife.adresse.1'), m === undefined ? '' : lente(m.normalize('NFC'), 'starlife.secret.1|' + e)]); return { c, m: k }; };
+    const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', tirer = () => [...crypto.getRandomValues(new Uint8Array(12))].map(x => LETTRES[x % 32]).join(''), joli = k => k.match(/.{4}/g).join('-');
+    const empreinte = async k => hexa(await crypto.subtle.digest('SHA-256', oct('starlife.code.1|' + k)));
     const somme = t => { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = a * 33 ^ c; b = b * 31 ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + t.length.toString(36); };
 
     async function demander(b, vite) {
         const c = new AbortController(), z = setTimeout(() => c.abort(), vite || 20000), corps = JSON.stringify(b);
-        try { const r = await fetch(url(), { method: 'POST', body: corps, signal: c.signal, keepalive: !!document.hidden && corps.length < 6e4 }), x = await r.json(); if (x.non === 'session' && st) { st.j = ''; garder(); } return x; }
+        try { const r = await fetch(url(), { method: 'POST', body: corps, signal: c.signal, keepalive: !!document.hidden && corps.length < 6e4 }), x = await r.json(); if (x.non === 'session' && st) { st.j = ''; garder(); } if (Array.isArray(x.porte)) porte = x.porte; return x; }
         catch (e) { return { non: 'reseau' }; } finally { clearTimeout(z); }
     }
 
@@ -105,47 +104,69 @@
 
     // ───────── L'ÉCRAN ─────────
     const bloc = document.createElement('div'); bloc.id = 'compte-ecran'; bloc.className = 'plein hidden'; bloc.innerHTML = '<div></div>'; document.getElementById('pays-ecran').after(bloc);
-    const $ = q => bloc.querySelector(q), ouvert = () => !bloc.classList.contains('hidden'), montre = h => { bloc.classList.remove('hidden'); bloc.firstChild.innerHTML = h; bloc.scrollTop = 0; };
-    let reponse = null; // un choix ou un code attend : le bouton retour ne le saute pas
-    function fermer() { if (reponse) return; bloc.classList.add('hidden'); bloc.firstChild.innerHTML = ''; }
-    const titre = (t = L('Mon compte', 'My account', 'Minha conta', 'Mein Konto')) => `<h2>☁️ ${t}</h2>`, aide = t => `<p class="aide">${t}</p>`, bouton = (t, f, c = '') => `<button type="button" class="btn large ${c}" onclick="Compte.${f}">${t}</button>`;
+    const $ = q => bloc.querySelector(q), ouvert = () => !bloc.classList.contains('hidden'), montre = h => { connecte = false; bloc.classList.remove('hidden'); bloc.firstChild.innerHTML = h; bloc.scrollTop = 0; };
+    let connecte = false, reponse = null; // un choix ou un code attend : le bouton retour ne le saute pas
+    function fermer() { if (reponse) return; bloc.classList.add('hidden'); bloc.firstChild.innerHTML = ''; connecte = false; }
+    const titre = (t = L('Mon compte', 'Account', 'Minha conta', 'Mein Konto')) => `<h2>☁️ ${t}</h2>`, aide = t => `<p class="aide">${t}</p>`, bouton = (t, f, c = '') => `<button type="button" class="btn large ${c}" onclick="Compte.${f}">${t}</button>`;
     const RETOUR = () => `↩️ ${L('Retour', 'Back', 'Voltar', 'Zurück')}`, POLITIQUE = () => `<a href="${A ? 'https://kwenistudio.vercel.app/confidentialite/starlife' : 'confidentialite.html'}">${L('Politique de confidentialité', 'Privacy policy', 'Política de privacidade', 'Datenschutzerklärung')}</a>`;
     const DIT = {
-        faux: () => L('E-mail, mot de passe ou code incorrect.', 'Wrong email, password or code.', 'E-mail, senha ou código incorreto.', 'E-Mail, Passwort oder Code falsch.'), existe: () => L('Il y a déjà un compte avec cet e-mail. Connecte-toi.', 'There is already an account with this email. Sign in.', 'Já existe uma conta com este e-mail. Entre.', 'Mit dieser E-Mail gibt es schon ein Konto. Melde dich an.'),
-        patience: () => L('Trop d’essais. Réessaie dans un quart d’heure.', 'Too many tries. Try again in 15 minutes.', 'Muitas tentativas. Tente de novo em 15 minutos.', 'Zu viele Versuche. Probier es in 15 Minuten noch mal.'), doucement: () => L('Trop d’essais. Attends une minute.', 'Too many tries. Wait a minute.', 'Muitas tentativas. Espere um minuto.', 'Zu viele Versuche. Warte eine Minute.'),
+        faux: () => L('Ce code n’existe pas. Vérifie-le.', 'This code doesn’t exist. Check it.', 'Este código não existe. Confira.', 'Diesen Code gibt es nicht. Prüfe ihn.'), refuse: () => L('Ta demande a été refusée ou annulée.', 'Your request was declined or cancelled.', 'Seu pedido foi recusado ou cancelado.', 'Deine Anfrage wurde abgelehnt oder abgebrochen.'),
+        doucement: () => L('Trop d’essais. Attends une minute.', 'Too many tries. Wait a minute.', 'Muitas tentativas. Espere um minuto.', 'Zu viele Versuche. Warte eine Minute.'),
         session: () => L('Reconnecte-toi pour continuer.', 'Sign in again to continue.', 'Entre de novo para continuar.', 'Melde dich wieder an, um weiterzumachen.'), partie: () => L('Ta partie est trop grosse pour être gardée en ligne.', 'Your game is too big to be kept online.', 'Seu jogo é grande demais para ser guardado online.', 'Dein Spiel ist zu groß, um online gespeichert zu werden.'),
-        place: () => L('Plus de place sur cet appareil.', 'No space left on this device.', 'Sem espaço neste aparelho.', 'Kein Platz mehr auf diesem Gerät.'), adresse: () => L('Vérifie ton adresse e-mail.', 'Check your email address.', 'Confira seu e-mail.', 'Prüfe deine E-Mail-Adresse.'), court: () => L('Il faut au moins 8 caractères.', 'At least 8 characters.', 'Pelo menos 8 caracteres.', 'Mindestens 8 Zeichen.')
+        place: () => L('Plus de place sur cet appareil.', 'No space left on this device.', 'Sem espaço neste aparelho.', 'Kein Platz mehr auf diesem Gerät.')
     }, souci = n => (DIT[n] || (() => L('Pas de connexion. Réessaie plus tard.', 'No connection. Try again later.', 'Sem conexão. Tente mais tarde.', 'Keine Verbindung. Versuch es später.')))();
-    const champs = { e: () => `<label>${L('Adresse e-mail', 'Email address', 'Endereço de e-mail', 'E-Mail-Adresse')}<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" required></label>`,
-        m: (neuf, nom) => `<label>${nom || L('Mot de passe', 'Password', 'Senha', 'Passwort')}<span><input name="mot" type="password" autocomplete="${neuf ? 'new' : 'current'}-password" maxlength="200" required><button type="button" aria-label="${L('Voir le mot de passe', 'Show password', 'Ver a senha', 'Passwort zeigen')}" onclick="Compte.voir(this)">👁️</button></span></label>${neuf ? `<small>${souci('court')}</small>` : ''}`,
-        k: () => `<label>${L('Code de secours', 'Recovery code', 'Código de recuperação', 'Notfall-Code')}<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" required></label>` };
-    function formulaire(h, dedans, oui, fn, apres = '') {
-        montre(`${h}<form novalidate>${dedans}<p class="cp-non" role="alert"></p><button class="btn large">${oui}</button></form>${apres}${bouton(RETOUR(), 'ouvrir()', 'second')}`);
-        const f = $('form'), dire = t => { $('.cp-non').textContent = t; };
-        f.onsubmit = async ev => {
-            ev.preventDefault(); const b = $('form .btn'); if (b.disabled) return; const v = n => f.elements[n] ? f.elements[n].value : undefined, e = v('email') === undefined ? st && st.e : propre(v('email')), m = v('mot'); dire('');
-            if (!bonne(e || '')) return dire(souci('adresse')); if (fn.neuf && m.length < 8) return dire(souci('court')); if (navigator.onLine === false) return dire(souci('reseau'));
-            b.disabled = true; b.textContent = '⏳'; await new Promise(x => setTimeout(x, 30)); let non; try { non = await fn({ e, m, code: String(v('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '') }); } catch (x) { non = 'reseau'; }
-            if (non && f.isConnected) { b.disabled = false; b.textContent = oui; dire(souci(non)); }
-        };
-    }
-    const neuf = f => { f.neuf = true; return f; };
+    const heure = d => new Date(d).toLocaleString(window.LANG, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), sablier = () => montre(`${titre()}<p class="cp-gros">⏳</p>`), boite = k => `<p class="cp-code">${joli(k)}</p>`, copie = k => bouton(`📋 ${L('Copier', 'Copy', 'Copiar', 'Kopieren')}`, `copier('${joli(k)}',this)`, 'second');
+    // Une vraie question avant ce qui ne se défait pas
+    let suite = null; const confirmer = (t1, dedans, oui, fn) => { suite = fn; montre(`${titre(t1)}${dedans}${bouton(RETOUR(), 'ouvrir()', 'second')}${bouton(oui, 'suivre()')}`); };
 
     // Le compte s'ouvre : les pièces et objets de la démo du navigateur ne suivent pas, le reste oui
-    async function entrer(e, r) {
+    async function entrer(k, j, neuf) {
         if (window.ACTIVE_SAVE_KEY && game.sim) sauver();
-        st = { j: r.j, e, v: 0, h: {}, droits: {} }; garder();
+        st = { j, k, v: 0, h: {}, droits: {} }; garder();
         if (!A) { window.ACTIVE_SAVE_KEY = null; localStorage.removeItem('starlife_droits'); pays().forEach(c => { try { const g = JSON.parse(localStorage.getItem(PRE + c)); if (g.sim && g.sim.demoP) { g.sim.pieces = Math.max(0, g.sim.pieces - g.sim.demoP); delete g.sim.demoP; localStorage.setItem(PRE + c, JSON.stringify(g)); } } catch (x) { /* illisible */ } }); }
-        if (r.code) await montrerCode(r.code);
-        montre(`${titre()}<p class="cp-gros">⏳</p>`); const s = await synchroniser(true);
+        if (neuf) await montrerCode(k);
+        sablier(); const s = await synchroniser(true);
         if (s === 'recharge') return; if (s === 'ok') { fige = true; location.reload(); return; }
         ouvrir(souci(s)); if (!A) { fige = true; setTimeout(() => location.reload(), 2500); }
     }
-    const montrerCode = code => new Promise(ok => {
-        const joli = code.match(/.{4}/g).join('-'); reponse = () => { reponse = null; ok(); };
-        montre(`${titre(L('Ton code de secours', 'Your recovery code', 'Seu código de recuperação', 'Dein Notfall-Code'))}<p class="cp-code">${joli}</p>${aide(L('Note-le ou fais une capture d’écran. Si tu oublies ton mot de passe, seul ce code te rendra ta partie.', 'Write it down or take a screenshot. If you forget your password, only this code gives your game back.', 'Anote ou tire um print. Se esquecer a senha, só este código devolve seu jogo.', 'Schreib ihn auf oder mach einen Screenshot. Wenn du dein Passwort vergisst, bekommst du dein Spiel nur mit diesem Code zurück.'))}
-            ${bouton(`📋 ${L('Copier', 'Copy', 'Copiar', 'Kopieren')}`, `copier('${joli}',this)`, 'second')}${bouton(`✓ ${L('C’est noté', 'I’ve saved it', 'Anotei', 'Ist notiert')}`, 'repondre()')}`);
+    const montrerCode = k => new Promise(ok => {
+        reponse = () => { reponse = null; ok(); };
+        montre(`${titre(L('Ton code de connexion', 'Your sign-in code', 'Seu código de acesso', 'Dein Anmelde-Code'))}${boite(k)}${aide(L('Retiens-le ou fais une capture d’écran. Il ouvre ta partie sur un autre appareil : ne le donne à personne.', 'Remember it or take a screenshot. It opens your game on another device: never share it.', 'Guarde bem ou tire um print. Ele abre seu jogo em outro aparelho: não passe para ninguém.', 'Merk ihn dir oder mach einen Screenshot. Er öffnet dein Spiel auf einem anderen Gerät: Gib ihn niemandem.'))}
+            ${copie(k)}${bouton(`✓ ${L('C’est noté', 'I’ve saved it', 'Anotei', 'Ist notiert')}`, 'repondre()')}`);
     });
+    async function creer() {
+        sablier(); for (let i = 0; i < 3; i++) { const k = tirer(), r = await demander({ compte: 'cree', k: await empreinte(k) }); if (r.ok) return entrer(k, r.j, true); if (r.non !== 'existe') return ouvrir(souci(r.non)); }
+    }
+    function connecter() {
+        montre(`${titre(L('Se connecter', 'Sign in', 'Entrar', 'Anmelden'))}${aide(L('Ton code est sur ton autre appareil : menu ☰ → Mon compte.', 'Your code is on your other device: ☰ menu → Account.', 'Seu código está no outro aparelho: menu ☰ → Minha conta.', 'Dein Code steht auf deinem anderen Gerät: Menü ☰ → Mein Konto.'))}<form novalidate><label>${L('Ton code de connexion', 'Your sign-in code', 'Seu código de acesso', 'Dein Anmelde-Code')}<input name="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="20" placeholder="ABCD-EFGH-JKLM"></label><p class="cp-non" role="alert"></p><button class="btn large">🔑 ${L('Se connecter', 'Sign in', 'Entrar', 'Anmelden')}</button></form>${bouton(RETOUR(), 'ouvrir()', 'second')}`);
+        const f = $('form'), c = f.elements.code, dire = x => { $('.cp-non').textContent = x; };
+        c.oninput = () => { const v = c.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), n = (v.match(/.{1,4}/g) || []).join('-'); if (c.value !== n && c.selectionStart === c.value.length) c.value = n; };
+        f.onsubmit = async ev => {
+            ev.preventDefault(); const b = $('form .btn'), k = c.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), nom = b.innerHTML; if (b.disabled) return; dire('');
+            if (k.length !== 12) return dire(souci('faux')); b.disabled = true; b.textContent = '⏳'; const r = await demander({ compte: 'entre', k: await empreinte(k), app: A ? 1 : 0 });
+            if (r.ok && r.j) return entrer(k, r.j); if (r.ok) { st = { att: { d: r.d, n: r.n, fin: r.fin }, k }; garder(); return ouvrir(); }
+            if (f.isConnected) { b.disabled = false; b.innerHTML = nom; dire(souci(r.non)); }
+        };
+    }
+    // L'appareil qui attend : a-t-on ouvert ? Rend true si la porte s'est ouverte
+    async function guetter(vite) {
+        const x = st && st.att; if (!x || occupe) return false; const r = await demander({ compte: 'attend', d: x.d }, vite); if (!st || st.att !== x) return false;
+        if (r.ok && r.j) { await entrer(st.k, r.j); return true; }
+        if (r.non === 'refuse') { st = null; garder(); if (ouvert()) ouvrir(souci('refuse')); } return false;
+    }
+    const annuler = () => { st = null; garder(); ouvrir(); };
+
+    // ───────── L'APPAREIL QUI AUTORISE ─────────
+    const fiche = d => `<div class="cp-porte"><b>${d.app ? `📱 ${L('Téléphone ou tablette', 'Phone or tablet', 'Celular ou tablet', 'Handy oder Tablet')}` : `💻 ${L('Navigateur', 'Browser', 'Navegador', 'Browser')}`}</b><u>${d.n}</u><small>${heure(d.t)}</small><div class="t-duo"><button type="button" class="btn" onclick="Compte.autoriser('${d.i}',1)">✓ ${L('Autoriser', 'Allow', 'Autorizar', 'Erlauben')}</button><button type="button" class="btn second" onclick="Compte.autoriser('${d.i}',0)">⛔ ${L('Refuser', 'Decline', 'Recusar', 'Ablehnen')}</button></div></div>`;
+    const demandes = () => !porte.length ? '' : `<h3>🔔 ${L('Un appareil veut ouvrir ta partie', 'A device wants to open your game', 'Um aparelho quer abrir seu jogo', 'Ein Gerät will dein Spiel öffnen')}</h3>${aide(L('Autorise seulement si c’est toi et si tu vois ce numéro sur l’autre appareil.', 'Allow it only if it’s you and you see this number on the other device.', 'Autorize só se for você e se este número aparecer no outro aparelho.', 'Erlaube es nur, wenn du es bist und diese Nummer auf dem anderen Gerät siehst.'))}${porte.map(fiche).join('')}`;
+    async function autoriser(i, oui) {
+        if (!porte.some(d => d.i === i)) return; sablier(); const r = await demander({ compte: 'repond', j: st.j, i, oui }); if (!r.ok) return ouvrir(souci(r.non));
+        if (oui) { ouvrir(); notify(`✅ ${L('Appareil autorisé', 'Device allowed', 'Aparelho autorizado', 'Gerät erlaubt')}`, 'success'); } else changer(`<p class="cp-non">${L('Refusé. Si ce n’était pas toi, quelqu’un connaît ton code : change-le.', 'Declined. If it wasn’t you, someone knows your code: change it.', 'Recusado. Se não foi você, alguém sabe seu código: troque.', 'Abgelehnt. Wenn du es nicht warst, kennt jemand deinen Code: Ändere ihn.')}</p>`);
+    }
+    const changer = (note = '') => confirmer(L('Changer de code', 'Change code', 'Trocar o código', 'Code ändern'), note + aide(L('Tu reçois un nouveau code. L’ancien ne marche plus et tes autres appareils sont déconnectés. Utile si tu as perdu ou prêté un téléphone.', 'You get a new code. The old one stops working and your other devices are signed out. Handy if you lost or lent a phone.', 'Você recebe um novo código. O antigo deixa de funcionar e seus outros aparelhos são desconectados. Útil se você perdeu ou emprestou um celular.', 'Du bekommst einen neuen Code. Der alte gilt nicht mehr und deine anderen Geräte werden abgemeldet. Praktisch, wenn ein Handy verloren oder verliehen ist.')), `🔁 ${L('Changer de code', 'Change code', 'Trocar o código', 'Code ändern')}`, async () => {
+        sablier(); const k = tirer(), r = await demander({ compte: 'code', j: st.j, k: await empreinte(k) }); if (!r.ok) return ouvrir(souci(r.non)); st.k = k; porte = []; garder(); await montrerCode(k); ouvrir();
+    });
+
     const choisir = (duel, ici, la, t) => new Promise(ok => {
         reponse = q => { reponse = null; fermer(); ok(q); }; const quand = new Date(t).toLocaleString(window.LANG, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
         const carte = (ic, nom, o, q, plus) => `<button type="button" class="cp-carte" onclick="Compte.repondre('${q}')"><b>${ic} ${nom}</b>${duel.map(c => `<span>${proteger(resume(o[c]))}</span>`).join('')}<small>${plus}</small></button>`;
@@ -157,35 +178,43 @@
         if (reponse) return; if (window.Monde && game.sim) try { Monde.fermer(); } catch (e) { /* pas encore là */ }
         if (!dispo()) return montre(`${titre()}${aide(L('Les comptes ne marchent pas sur cet appareil : son navigateur est trop ancien.', 'Accounts don’t work on this device: its browser is too old.', 'As contas não funcionam neste aparelho: o navegador é antigo demais.', 'Konten gehen auf diesem Gerät nicht: Der Browser ist zu alt.'))}${bouton(RETOUR(), 'fermer()', 'second')}`);
         const dit = note ? `<p class="cp-non">${note}</p>` : '';
-        if (!actif()) return montre(`${titre()}${dit}${st && st.e ? `<p class="cp-non">${souci('session')}</p>` : ''}${aide(L('Retrouve ta partie sur ton téléphone, ta tablette et ton ordinateur. C’est gratuit et pas obligatoire : sans compte, ta partie reste sur cet appareil.', 'Find your game on your phone, tablet and computer. It’s free and optional: without an account, your game stays on this device.', 'Encontre seu jogo no celular, no tablet e no computador. É grátis e opcional: sem conta, seu jogo fica neste aparelho.', 'Dein Spiel auf Handy, Tablet und Computer. Gratis und freiwillig: Ohne Konto bleibt dein Spiel auf diesem Gerät.'))}
-            ${bouton(`✨ ${L('Créer un compte', 'Create an account', 'Criar uma conta', 'Konto erstellen')}`, 'creer()')}${bouton(`🔑 ${L('J’ai déjà un compte', 'I already have an account', 'Já tenho uma conta', 'Ich habe schon ein Konto')}`, 'connecter()')}${bouton(`🎮 ${L('Jouer sans compte', 'Play without an account', 'Jogar sem conta', 'Ohne Konto spielen')}`, 'fermer()', 'second')}`);
-        montre(`${titre()}${dit}<p class="cp-mail">✅ ${proteger(st.e)}</p>${aide(st.t ? `${L('Dernière sauvegarde en ligne', 'Last online save', 'Último salvamento online', 'Zuletzt online gespeichert')} : ${new Date(st.t).toLocaleString(window.LANG, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : '⏳')}${aide(L('Tes photos restent sur cet appareil. Tout le reste te suit.', 'Your photos stay on this device. Everything else follows you.', 'Suas fotos ficam neste aparelho. Todo o resto acompanha você.', 'Deine Fotos bleiben auf diesem Gerät. Alles andere kommt mit.'))}
-            ${bouton(`🔄 ${L('Sauvegarder maintenant', 'Save now', 'Salvar agora', 'Jetzt speichern')}`, 'maintenant()')}${bouton(RETOUR(), 'fermer()', 'second')}${bouton(`🚪 ${L('Se déconnecter', 'Sign out', 'Sair da conta', 'Abmelden')}`, 'sortir()', 'second')}${bouton(`🗑️ ${L('Supprimer mon compte', 'Delete my account', 'Excluir minha conta', 'Mein Konto löschen')}`, 'supprimer()', 'second')}`);
+        if (st && st.att) return montre(`${titre(L('Autorise cet appareil', 'Allow this device', 'Autorize este aparelho', 'Dieses Gerät erlauben'))}<p class="cp-numero">${st.att.n}</p>${aide(L('Ouvre Starlife sur ton autre appareil, menu ☰ → Mon compte, puis autorise ce numéro. Ici, la partie s’ouvrira toute seule.', 'Open Starlife on your other device, ☰ menu → Account, then allow this number. Your game will open here by itself.', 'Abra o Starlife no outro aparelho, menu ☰ → Minha conta, e autorize este número. Aqui, o jogo abre sozinho.', 'Öffne Starlife auf deinem anderen Gerät, Menü ☰ → Mein Konto, und erlaube diese Nummer. Hier öffnet sich das Spiel dann von selbst.'))}
+            ${aide(`📵 ${L('Tu n’as plus l’autre appareil ? Ton code suffira à partir du', 'Don’t have the other device anymore? Your code alone will work from', 'Não tem mais o outro aparelho? Só o código bastará a partir de', 'Du hast das andere Gerät nicht mehr? Dann reicht dein Code ab')} ${heure(st.att.fin)}.`)}${bouton(RETOUR(), 'fermer()', 'second')}${bouton(`✕ ${L('Annuler la demande', 'Cancel the request', 'Cancelar o pedido', 'Anfrage abbrechen')}`, 'annuler()', 'second')}`);
+        if (!actif()) return montre(`${titre()}${dit}${st && st.k ? `<p class="cp-non">${souci('session')}</p>` : ''}${aide(L('Retrouve ta partie sur ton téléphone, ta tablette et ton ordinateur. C’est gratuit et pas obligatoire : sans compte, ta partie reste sur cet appareil.', 'Find your game on your phone, tablet and computer. It’s free and optional: without an account, your game stays on this device.', 'Encontre seu jogo no celular, no tablet e no computador. É grátis e opcional: sem conta, seu jogo fica neste aparelho.', 'Dein Spiel auf Handy, Tablet und Computer. Gratis und freiwillig: Ohne Konto bleibt dein Spiel auf diesem Gerät.'))}
+            ${game.sim && window.ACTIVE_SAVE_KEY ? bouton(`✨ ${L('Créer mon compte', 'Create my account', 'Criar minha conta', 'Mein Konto erstellen')}`, 'creer()') : ''}${bouton(`🔑 ${L('J’ai un code', 'I have a code', 'Tenho um código', 'Ich habe einen Code')}`, 'connecter()')}${bouton(`🎮 ${L('Jouer sans compte', 'Play without an account', 'Jogar sem conta', 'Ohne Konto spielen')}`, 'fermer()', 'second')}<p class="aide">🔒 ${L('Pas d’e-mail, pas de mot de passe : juste un code.', 'No email, no password: just a code.', 'Sem e-mail, sem senha: só um código.', 'Keine E-Mail, kein Passwort: nur ein Code.')} ${POLITIQUE()}</p>`);
+        montre(`${titre()}${dit}${demandes()}<p class="cp-mail">✅ ${L('Ta partie te suit sur tous tes appareils', 'Your game follows you on all your devices', 'Seu jogo acompanha você em todos os aparelhos', 'Dein Spiel begleitet dich auf allen Geräten')}</p>${aide(`${st.t ? `${L('Dernière sauvegarde en ligne', 'Last online save', 'Último salvamento online', 'Zuletzt online gespeichert')} : ${heure(st.t)}. ` : ''}${L('Tes photos restent sur cet appareil. Tout le reste te suit.', 'Your photos stay on this device. Everything else follows you.', 'Suas fotos ficam neste aparelho. Todo o resto acompanha você.', 'Deine Fotos bleiben auf diesem Gerät. Alles andere kommt mit.')}`)}
+            ${bouton(`👁️ ${L('Voir mon code', 'Show my code', 'Ver meu código', 'Meinen Code zeigen')}`, 'code()')}${bouton(`🔄 ${L('Sauvegarder maintenant', 'Save now', 'Salvar agora', 'Jetzt speichern')}`, 'maintenant()', 'second')}${bouton(RETOUR(), 'fermer()', 'second')}${bouton(`🔁 ${L('Changer de code', 'Change code', 'Trocar o código', 'Code ändern')}`, 'changer()', 'second')}${bouton(`🚪 ${L('Se déconnecter', 'Sign out', 'Sair da conta', 'Abmelden')}`, 'sortir()', 'second')}${bouton(`🗑️ ${L('Supprimer mon compte', 'Delete my account', 'Excluir minha conta', 'Mein Konto löschen')}`, 'supprimer()', 'second')}`);
+        connecte = true;
     }
-    const creer = () => formulaire(titre(L('Créer un compte', 'Create an account', 'Criar uma conta', 'Konto erstellen')), champs.e() + champs.m(true), `✨ ${L('Créer mon compte', 'Create my account', 'Criar minha conta', 'Mein Konto erstellen')}`, neuf(async ({ e, m }) => { const r = await demander({ compte: 'cree', ...await cles(e, m) }); if (!r.ok) return r.non; await entrer(e, r); }), `<p class="aide">🔒 ${L('Ton e-mail et ton mot de passe sont brouillés sur ton appareil avant l’envoi. Pas de courrier, pas de pub.', 'Your email and password are scrambled on your device before sending. No emails, no ads.', 'Seu e-mail e sua senha são embaralhados no seu aparelho antes do envio. Sem e-mails, sem anúncios.', 'E-Mail und Passwort werden vor dem Senden auf deinem Gerät verschlüsselt. Keine Mails, keine Werbung.')} ${POLITIQUE()}</p>`);
-    const connecter = () => formulaire(titre(L('Se connecter', 'Sign in', 'Entrar', 'Anmelden')), champs.e() + champs.m(), `🔑 ${L('Se connecter', 'Sign in', 'Entrar', 'Anmelden')}`, async ({ e, m }) => { const r = await demander({ compte: 'entre', ...await cles(e, m) }); if (!r.ok) return r.non; await entrer(e, r); }, bouton(`🛟 ${L('Mot de passe oublié', 'Forgot password', 'Esqueci a senha', 'Passwort vergessen')}`, 'secours()', 'second'));
-    const secours = () => formulaire(titre(L('Mot de passe oublié', 'Forgot password', 'Esqueci a senha', 'Passwort vergessen')), champs.e() + champs.k() + champs.m(true, L('Nouveau mot de passe', 'New password', 'Nova senha', 'Neues Passwort')), `✓ ${L('Changer le mot de passe', 'Change password', 'Mudar a senha', 'Passwort ändern')}`, neuf(async ({ e, m, code }) => { const r = await demander({ compte: 'secours', ...await cles(e, m), code }); if (!r.ok) return r.non; await entrer(e, r); }));
-    const supprimer = () => formulaire(titre(L('Supprimer mon compte', 'Delete my account', 'Excluir minha conta', 'Mein Konto löschen')) + aide(L('Le compte, la partie gardée en ligne et ta fiche de joueur sont effacés pour toujours. La partie de cet appareil reste.', 'The account, the online save and your player profile are erased forever. The game on this device stays.', 'A conta, o jogo salvo online e seu perfil de jogador são apagados para sempre. O jogo deste aparelho fica.', 'Konto, Online-Spielstand und Spielerprofil werden für immer gelöscht. Das Spiel auf diesem Gerät bleibt.')), champs.m(), `🗑️ ${L('Supprimer', 'Delete', 'Excluir', 'Löschen')}`, async ({ e, m }) => {
-        const r = await demander({ compte: 'efface', j: st.j, m: (await cles(e, m)).m }); if (!r.ok) return r.non; const x = lire('starlife_moi'); if (x) { await oublier(x); localStorage.removeItem('starlife_moi'); localStorage.removeItem('starlife_vue'); if (game.sim) { delete game.sim.enl; delete game.sim.enlC; sauver(); } }
+    async function code() { await montrerCode(st.k); ouvrir(); }
+    const supprimer = () => confirmer(L('Supprimer mon compte', 'Delete my account', 'Excluir minha conta', 'Mein Konto löschen'), aide(L('Le compte, la partie gardée en ligne et ta fiche de joueur sont effacés pour toujours. La partie de cet appareil reste.', 'The account, the online save and your player profile are erased forever. The game on this device stays.', 'A conta, o jogo salvo online e seu perfil de jogador são apagados para sempre. O jogo deste aparelho fica.', 'Konto, Online-Spielstand und Spielerprofil werden für immer gelöscht. Das Spiel auf diesem Gerät bleibt.')), `🗑️ ${L('Supprimer', 'Delete', 'Excluir', 'Löschen')}`, async () => {
+        sablier(); const r = await demander({ compte: 'efface', j: st.j }); if (!r.ok) return ouvrir(souci(r.non)); const x = lire('starlife_moi'); if (x) { await oublier(x); localStorage.removeItem('starlife_moi'); localStorage.removeItem('starlife_vue'); if (game.sim) { delete game.sim.enl; delete game.sim.enlC; sauver(); } }
         st = null; garder(); fige = true; location.reload();
     });
-    async function sortir() { montre(`${titre()}<p class="cp-gros">⏳</p>`); const s = await synchroniser(); if (s === 'recharge') return; if (s !== 'ok' && s !== 'session') return ouvrir(souci(s)); await demander({ compte: 'sort', j: st.j }); st = null; garder(); ouvrir(); }
-    async function maintenant() { montre(`${titre()}<p class="cp-gros">⏳</p>`); const s = await synchroniser(); if (s !== 'recharge') ouvrir(s === 'ok' || s === 'plus tard' ? '' : souci(s)); }
+    const sortir = () => confirmer(L('Se déconnecter', 'Sign out', 'Sair da conta', 'Abmelden'), boite(st.k) + aide(L('Garde bien ce code : sans lui, tu ne pourras plus te reconnecter. La partie reste sur cet appareil.', 'Keep this code safe: without it you can’t sign in again. The game stays on this device.', 'Guarde bem este código: sem ele, você não consegue entrar de novo. O jogo fica neste aparelho.', 'Bewahre diesen Code gut auf: Ohne ihn kannst du dich nicht mehr anmelden. Das Spiel bleibt auf diesem Gerät.')) + copie(st.k), `🚪 ${L('Se déconnecter', 'Sign out', 'Sair da conta', 'Abmelden')}`, async () => { sablier(); const s = await synchroniser(); if (s === 'recharge') return; if (s !== 'ok' && s !== 'session') return ouvrir(souci(s)); await demander({ compte: 'sort', j: st.j }); st = null; porte = []; garder(); ouvrir(); });
+    async function maintenant() { sablier(); const s = await synchroniser(); if (s !== 'recharge') ouvrir(s === 'ok' || s === 'plus tard' ? '' : souci(s)); }
 
     window.Compte = {
-        ouvrir, fermer, ouvert, creer, connecter, secours, supprimer, sortir, maintenant, synchroniser, actif, dispo, etat: () => st,
-        repondre: q => reponse && reponse(q), voir(b) { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; },
+        ouvrir, fermer, ouvert, creer, connecter, annuler, autoriser, code, changer: () => changer(), suivre: () => { const f = suite; suite = null; if (f) f(); }, supprimer, sortir, maintenant, synchroniser, actif, dispo, etat: () => st,
+        repondre: q => reponse && reponse(q),
         copier(t, b) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = '✓'; }, () => { const s = getSelection(), z = document.createRange(); z.selectNodeContents($('.cp-code')); s.removeAllRanges(); s.addRange(z); }); },
         // Bouton retour d'Android
-        retour() { if (!ouvert()) return false; if (!reponse) { if ($('form')) ouvrir(); else fermer(); } return true; },
-        boutonPays: () => url() ? `<button class="btn second" onclick="Compte.ouvrir()">☁️ ${actif() ? L('Mon compte', 'My account', 'Minha conta', 'Mein Konto') : L('Retrouver ma partie', 'Get my game back', 'Recuperar meu jogo', 'Mein Spiel zurückholen')}</button>` : '',
-        reglage: () => url() ? [{ ic: '☁️', nom: L('Mon compte', 'My account', 'Minha conta', 'Mein Konto'), note: actif() ? '✅' : L('Jouer sur tous tes appareils', 'Play on all your devices', 'Jogar em todos os aparelhos', 'Auf allen Geräten spielen'), on: !actif(), fn: () => ouvrir() }] : [],
+        retour() { if (!ouvert()) return false; if (!reponse) { if ($('form') || suite) { suite = null; ouvrir(); } else fermer(); } return true; },
+        boutonPays: () => url() ? `<button class="btn second" onclick="Compte.ouvrir()">☁️ ${actif() ? L('Mon compte', 'Account', 'Minha conta', 'Mein Konto') : L('Retrouver ma partie', 'Get my game back', 'Recuperar meu jogo', 'Mein Spiel zurückholen')}</button>` : '',
+        reglage: () => url() ? [{ ic: '☁️', nom: L('Mon compte', 'Account', 'Minha conta', 'Mein Konto'), note: actif() ? '✅' : L('Jouer sur tous tes appareils', 'Play on all your devices', 'Jogar em todos os aparelhos', 'Auf allen Geräten spielen'), on: !actif(), fn: () => ouvrir() }] : [],
         // Avant d'ouvrir la partie : un autre appareil l'a-t-il fait avancer ? true = la page se recharge
-        async auDebut() { if (!actif() || !dispo()) return false; return await synchroniser(true) === 'recharge'; }
+        async auDebut() { if (st && st.att && dispo() && navigator.onLine !== false && await guetter(R.attente)) return true; if (!actif() || !dispo()) return false; return await synchroniser(true) === 'recharge'; }
     };
     if (/[?&]compte\b/.test(location.search)) { const z = setInterval(() => { if (window.LANG && document.getElementById('loading-screen').style.display === 'none') { clearInterval(z); ouvrir(); } }, 300); }
     // Ensuite : au plus toutes les deux minutes quand la partie a vraiment avancé, quand on quitte, et quand on revient
     const avance = () => { const s = st.s || {}, o = parties(); return !st.v || Object.keys({ ...o, ...s }).some(c => (o[c] ? trait(o[c]) : undefined) !== s[c]); };
+    // L'écran ouvert : on guette la réponse, ou les appareils qui frappent à la porte
+    let guet = false; setInterval(async () => {
+        if (guet || !ouvert() || document.hidden || reponse) return; guet = true;
+        try { if (st && st.att) await guetter(); else if (connecte) { const a = JSON.stringify(porte); await demander({ compte: 'porte', j: st.j }); if (connecte && (JSON.stringify(porte) !== a || !st.j)) ouvrir(); } } finally { guet = false; }
+    }, R.guet * 1000);
+    // En pleine partie : on prévient une fois par demande, sans couper un jeu
+    const prevenus = {}; setInterval(() => { const d = porte.find(x => !prevenus[x.i]); if (!d || !pret() || document.hidden || modaleOuverte || cinema || Telephone.joue()) return; porte.forEach(x => { prevenus[x.i] = 1; }); ouvrir(); }, 1500);
     const pret = () => actif() && !!game.sim && !!window.ACTIVE_SAVE_KEY && !ouvert();
     setInterval(() => { if (pret() && !document.hidden && Date.now() - dernier > R.minutes * 6e4 && avance()) synchroniser(); }, 20000);
     document.addEventListener('visibilitychange', () => { if (!pret()) return; if (document.hidden) synchroniser(); else if (Date.now() - dernier > R.retour * 1000) synchroniser(); });
