@@ -20,6 +20,7 @@
         // Bouton retour du téléphone : ferme ce qui est ouvert. false = rien à fermer, l'appli passe en arrière-plan.
         retour() {
             try {
+                if (window.Compte && Compte.retour()) return true;
                 if (visible('share-card-overlay')) { closeShareCard(); return true; }
                 if (visible('reset-overlay')) { document.getElementById('reset-overlay').classList.add('hidden'); return true; }
                 if (Telephone.joue()) return false;

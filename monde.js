@@ -791,7 +791,7 @@
     }
     function fReglages() {
         feuille('☰', '', [{ ic: isMusicPlaying ? '🔊' : '🔇', nom: L('Musique', 'Music', 'Música', 'Musik'), fn: () => { toggleMusic(); fReglages(); } }, { ic: '💾', nom: L('Sauver', 'Save', 'Salvar', 'Speichern'), fn: saveGame }, { ic: '📸', nom: L('Ma carte', 'My card', 'Cartão', 'Karte'), fn: () => { fermer(); showShareCardMenu(); } },
-            { ic: '🌍', nom: L('Pays', 'Country', 'País', 'Land'), fn: changerPays }, { ic: '🗣️', nom: L('Langue', 'Language', 'Idioma', 'Sprache'), fn: Langues.changer }, { ic: '📜', nom: L('Crédits', 'Credits', 'Créditos', 'Credits'), fn: () => { fermer(); openMenu('credits'); } }, { ic: '🗑️', nom: L('Recommencer', 'Start over', 'Recomeçar', 'Neu anfangen'), fn: () => $('reset-overlay').classList.remove('hidden') }, ...Parcours.reglage(), ...Monet.reglages()]);
+            { ic: '🌍', nom: L('Pays', 'Country', 'País', 'Land'), fn: changerPays }, { ic: '🗣️', nom: L('Langue', 'Language', 'Idioma', 'Sprache'), fn: Langues.changer }, { ic: '📜', nom: L('Crédits', 'Credits', 'Créditos', 'Credits'), fn: () => { fermer(); openMenu('credits'); } }, { ic: '🗑️', nom: L('Recommencer', 'Start over', 'Recomeçar', 'Neu anfangen'), fn: () => $('reset-overlay').classList.remove('hidden') }, ...Compte.reglage(), ...Parcours.reglage(), ...Monet.reglages()]);
     }
 
     // ───────── BATTLE ─────────

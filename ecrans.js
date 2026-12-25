@@ -78,7 +78,7 @@ function choisirPays() {
         try { reprise = JSON.parse(localStorage.getItem('buzzkingSim_' + p.id)); } catch (e) { /* sauvegarde illisible : nouvelle partie */ }
         return `<button class="pays" style="--c:${p.color}" onclick="lancerPays('${p.id}')"><i>${p.id.toUpperCase()}</i><b>${p.name}</b><small>${p.genres.slice(0, 3).map(g => g[1]).join(', ')}</small>${reprise && reprise.sim ? `<em>${window.T(['Reprendre', 'Resume', 'Retomar', 'Fortsetzen'])} : ${proteger(reprise.player.name)}</em>` : ''}</button>`;
     };
-    $id('pays-liste').innerHTML = `<button class="btn second" onclick="Langues.ecran().then(choisirPays)">🗣️ ${Langues.LISTE.find(l => l[0] === window.LANG)[1]}</button>${PaysDuMonde.accueil()}<h3>${window.T(['Afrique, Amériques, Europe', 'Africa, Americas, Europe', 'África, Américas, Europa', 'Afrika, Amerika, Europa'])}</h3><div>${window.PAYS.filter(p => !ASIE.includes(p.id)).map(carte).join('')}</div><h3>${window.T(['Asie', 'Asia', 'Ásia', 'Asien'])}</h3><div>${window.PAYS.filter(p => ASIE.includes(p.id)).map(carte).join('')}</div>`;
+    $id('pays-liste').innerHTML = `<button class="btn second" onclick="Langues.ecran().then(choisirPays)">🗣️ ${Langues.LISTE.find(l => l[0] === window.LANG)[1]}</button>${Compte.boutonPays()}${PaysDuMonde.accueil()}<h3>${window.T(['Afrique, Amériques, Europe', 'Africa, Americas, Europe', 'África, Américas, Europa', 'Afrika, Amerika, Europa'])}</h3><div>${window.PAYS.filter(p => !ASIE.includes(p.id)).map(carte).join('')}</div><h3>${window.T(['Asie', 'Asia', 'Ásia', 'Asien'])}</h3><div>${window.PAYS.filter(p => ASIE.includes(p.id)).map(carte).join('')}</div>`;
     $id('pays-ecran').classList.remove('hidden');
 }
 
@@ -102,6 +102,7 @@ function lancerPays(id) {
 async function demarrer() {
     if (Langues.choisie()) await Langues.appliquer(Langues.choisie());
     else { $id('loading-screen').style.display = 'none'; await Langues.ecran(); }
+    if (window.Compte && await Compte.auDebut()) return; // un autre appareil a fait avancer la partie
     const dernier = localStorage.getItem('buzzkingSim_pays');
     if (window.PAYS.some(p => p.id === dernier)) lancerPays(dernier);
     else { $id('loading-screen').style.display = 'none'; choisirPays(); }

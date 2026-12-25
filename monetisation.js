@@ -123,6 +123,7 @@ window.REGLAGES_MONETISATION = {
     let achat = false;
     function acheter(sku) {
         if (achat) return;
+        if (!A && Compte.actif()) return notify(`📱 ${L('Avec un compte, les achats se font dans l’application Android.', 'With an account, purchases are made in the Android app.', 'Com uma conta, as compras são feitas no app Android.', 'Mit Konto kaufst du in der Android-App.')}`);
         if (!A) { livrer(sku, 'demo-' + Date.now()); return; } // navigateur : démo gratuite
         achat = true; A.purchase(sku);
     }
@@ -130,7 +131,7 @@ window.REGLAGES_MONETISATION = {
         if (!pret()) return; // pas de partie ouverte : l'achat sera représenté au prochain restore()
         if (!recus.includes(jeton)) {
             const s = S(), n = /^pieces_(\d+)$/.exec(sku);
-            const donne = v => { s.pieces += v; vues = s.pieces; };
+            const donne = v => { s.pieces += v; vues = s.pieces; if (!A) s.demoP = (s.demoP || 0) + v; }; // pièces de démo : elles restent hors du compte
             let txt = '✓';
             if (n) { donne(+n[1]); txt = `🪙 +${n[1]}`; }
             else if (sku === 'tirelire') { const v = Math.max(R.tirelire.min, s.tirelire || 0); donne(v); s.tirelire = 0; txt = `🐷 🪙 +${v}`; }
@@ -170,7 +171,7 @@ window.REGLAGES_MONETISATION = {
     function fiche(sku) {
         const o = OFFRES[sku], vide = sku === 'tirelire' && (S().tirelire || 0) < R.tirelire.min;
         Monde.feuille(o.ic || '🎁', o.nom(), [
-            { img: o.img && Monde.ap(o.img), ic: o.ic, nom: possede(sku) ? '✓' : L('Acheter', 'Buy', 'Comprar', 'Kaufen'), note: vide ? `🪙 ${R.tirelire.min} min.` : '', on: !vide, v: possede(sku) ? '✓' : A ? prix(sku) + (sku === 'vip_mensuel' ? L(' / mois', ' / month', ' / mês', ' / Monat') : '') : L('Démo : offert', 'Demo: free', 'Demo: grátis', 'Demo: gratis'), off: vide || possede(sku), fn: () => { acheter(sku); if (!A) Boutique.ouvrir('offres'); } },
+            { img: o.img && Monde.ap(o.img), ic: o.ic, nom: possede(sku) ? '✓' : L('Acheter', 'Buy', 'Comprar', 'Kaufen'), note: vide ? `🪙 ${R.tirelire.min} min.` : '', on: !vide, v: possede(sku) ? '✓' : A ? prix(sku) + (sku === 'vip_mensuel' ? L(' / mois', ' / month', ' / mês', ' / Monat') : '') : Compte.actif() ? '📱 Android' : L('Démo : offert', 'Demo: free', 'Demo: grátis', 'Demo: gratis'), off: vide || possede(sku), fn: () => { acheter(sku); if (!A) Boutique.ouvrir('offres'); } },
             { ic: '↩️', nom: L('Retour', 'Back', 'Voltar', 'Zurück'), v: '👆', fn: () => Boutique.ouvrir('offres') }
         ], o.liste().map(t => `<p class="aide">${t}</p>`).join(''));
     }

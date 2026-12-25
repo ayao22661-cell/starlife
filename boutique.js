@@ -69,7 +69,7 @@ window.BOUTIQUE = {
         } else if (o === 'exclu') {
             Monde.feuille('👑', titre, Catalogue.rayons(), tete(o));
         } else {
-            Monde.feuille('🪙', titre, C.packs.map((n, i) => ({ ic: ['🪙', '💰', '👑', '💎'][i], nom: `🪙 ${n}`, v: C.demo ? L('Démo : offert', 'Demo: free', 'Demo: grátis', 'Demo: gratis') : Monet.prix('pieces_' + n), fn: () => { Monet.acheter('pieces_' + n); if (C.demo) ouvrir('pieces'); } })), tete(o) + `<p class="aide">${L('Tu en gagnes aussi en jouant : +20 à chaque étape de carrière.', 'You also earn them by playing: +20 at each career stage.', 'Você também ganha jogando: +20 a cada etapa.', 'Du verdienst sie auch im Spiel: +20 pro Karrierestufe.')}</p>`);
+            Monde.feuille('🪙', titre, C.packs.map((n, i) => ({ ic: ['🪙', '💰', '👑', '💎'][i], nom: `🪙 ${n}`, v: C.demo ? Compte.actif() ? '📱 Android' : L('Démo : offert', 'Demo: free', 'Demo: grátis', 'Demo: gratis') : Monet.prix('pieces_' + n), fn: () => { Monet.acheter('pieces_' + n); if (C.demo) ouvrir('pieces'); } })), tete(o) + `<p class="aide">${L('Tu en gagnes aussi en jouant : +20 à chaque étape de carrière.', 'You also earn them by playing: +20 at each career stage.', 'Você também ganha jogando: +20 a cada etapa.', 'Du verdienst sie auch im Spiel: +20 pro Karrierestufe.')}</p>`);
         }
     }
 
