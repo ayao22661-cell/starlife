@@ -87,6 +87,7 @@ window.REGLAGES_TELEPHONE = {
     }
 
     // ───────── ACCUEIL ─────────
+    const derniere = (q, c) => window.EnLigne && EnLigne.vrai(q) ? EnLigne.fin(q) : c.l[c.l.length - 1];
     const nonLusMsg = () => Object.values(T().conv).filter(c => c.non).length;
     const parus = () => T().fil.filter(x => !x.h && x.t <= now()).sort((a, b) => b.t - a.t);
     const comVus = x => (x.com || []).filter(c => x.t + c.a <= now());
@@ -101,7 +102,7 @@ window.REGLAGES_TELEPHONE = {
             ['📅', L('Agenda', 'Calendar', 'Agenda', 'Kalender'), '#B0413E', 'Temps.calendrier()'], ['🗺️', L('Plan', 'Map', 'Mapa', 'Karte'), '#3B7D9E', 'Monde.plan()'], ['🎬', L('Films', 'Films', 'Filmes', 'Filme'), '#7A1B2B', `Telephone.va('films')`], ['✨', 'Showbiz', '#4A1533', `Telephone.va('showbiz')`, Showbiz.enAttente()], ['🎼', L('Carrière', 'Career', 'Carreira', 'Karriere'), '#0B4A3E', `Telephone.va('carriere')`, Carriere.enAttente()], ['🗣️', L('Langue', 'Language', 'Idioma', 'Sprache'), '#2D5564', 'Langues.changer()'], ['📱', L('Téléphones', 'Phones', 'Celulares', 'Handys'), '#24355F', `Telephone.va('mobiles')`]].concat(Magasin.accueil());
         const dernier = Object.entries(T().conv).find(([, c]) => c.non);
         ecran('', `<div class="t-horloge"><b id="tel-grande">${Temps.texte()}</b><span>${Temps.date()}</span><button class="t-fond" onclick="Telephone.fond()" aria-label="${L('Changer le fond', 'Change wallpaper', 'Mudar fundo', 'Hintergrund')}">🎨</button></div>
-            ${dernier ? `<button class="t-notif" onclick="Telephone.va('conv','${proteger(dernier[0])}')">${tete(dernier[0])}<span><b>${proteger(nom(dernier[0]))}</b>${dire(dernier[1].l[dernier[1].l.length - 1].t)}</span></button>` : ''}
+            ${dernier ? `<button class="t-notif" onclick="Telephone.va('conv','${proteger(dernier[0])}')">${tete(dernier[0])}<span><b>${proteger(nom(dernier[0]))}</b>${dire((derniere(dernier[0], dernier[1]) || { t: '' }).t)}</span></button>` : ''}
             ${Mobiles.widgets()}<div class="t-apps">${APPS.map(a => `<button onclick="${proteger(a[3].startsWith('Telephone.va') ? `Mobiles.attendre(()=>${a[3]})` : a[3])}"><i style="background:${a[2]}">${a[0]}${n(a[4])}</i>${a[1]}</button>`).join('')}</div>`, 'accueil');
     };
     const fond = () => Catalogue.telephone();
@@ -392,7 +393,7 @@ window.REGLAGES_TELEPHONE = {
         if (T().conv.grp || Monde.contacts().filter(x => x.ami > 0).length > 1) cles.includes('grp') || cles.push('grp');
         const enLigne = cles.filter(q => !['grp', 'fan'].includes(q)).concat((T().abo || []).slice(0, 5).map(a => 'f:' + a.n).filter(q => !cles.includes(q)));
         cles.sort((a, b) => (c(b).non || 0) - (c(a).non || 0) || (c(b).le || 0) - (c(a).le || 0));
-        ecran(`💬 ${L('Messages', 'Messages', 'Mensagens', 'Chats')}`, `<div class="t-stories t-ligne">${enLigne.slice(0, 12).map(q => `<button onclick="Telephone.va('conv','${proteger(q)}')">${tete(q)}<small>${proteger(nom(q).split(' ')[0])}</small></button>`).join('')}</div><div class="t-liste">${cles.map(q => { const d = c(q).l[c(q).l.length - 1]; return `<button class="${c(q).non ? 'is-on' : ''}" onclick="Telephone.va('conv','${proteger(q)}')">${tete(q)}<span><b>${proteger(nom(q))} ${contact(q) ? Clash.icone(contact(q)) : ''}</b><small>${d ? (d.moi ? '↪ ' : '') + dire(d.t) : L('Dis bonjour 👋', 'Say hello 👋', 'Diga oi 👋', 'Sag hallo 👋')}</small></span>${c(q).non ? '<u>1</u>' : ''}</button>`; }).join('')}</div>`);
+        ecran(`💬 ${L('Messages', 'Messages', 'Mensagens', 'Chats')}`, `<div class="t-stories t-ligne">${enLigne.slice(0, 12).map(q => `<button onclick="Telephone.va('conv','${proteger(q)}')">${tete(q)}<small>${proteger(nom(q).split(' ')[0])}</small></button>`).join('')}</div><div class="t-liste">${cles.map(q => { const d = derniere(q, c(q)); return `<button class="${c(q).non ? 'is-on' : ''}" onclick="Telephone.va('conv','${proteger(q)}')">${tete(q)}<span><b>${proteger(nom(q))} ${contact(q) ? Clash.icone(contact(q)) : ''}</b><small>${d ? (d.moi ? '↪ ' : '') + dire(d.t) : L('Dis bonjour 👋', 'Say hello 👋', 'Diga oi 👋', 'Sag hallo 👋')}</small></span>${c(q).non ? '<u>1</u>' : ''}</button>`; }).join('')}</div>`);
     };
     let ecritEnCours = '';
     ECRANS.conv = q => {
